@@ -67,10 +67,11 @@ BloodBar/
 - 验收：真机显示玻璃栏（`scene acrylic=1`、`scene started 2560x48 at 0,0`）；点击穿透窗口属性与隐藏任务栏下 probe `bar_visible=1` 通过；`--render bar` 两次 md5 一致（含壁纸，`b9d34110…`），`--layers rim` 只出 1 层；`tools/e2e-restore.ps1` 36 项全绿（新增渲染与场景断言）。
 - 留待后续：多显示器逐屏窗口（随 M3 多屏一起做）、DComp 表达式动画（当前由 Blood 60fps 驱动，行为等价，后续可替换）、DWM 缩略图（M4）、`CreateBitmapFromDxgiSurface` 离屏路径因 D2D target 不回读改用 D3D staging 读回（已在 render 路径解决）。
 
-### M3 栏与岛
+### M3 栏与岛（主线完成 2026-12-25）
 
 - Blood：`core`（config、i18n zh-CN/en、date、layout、store）、`shell`（state、topic、视图模型、hit test、输入状态机）、bar 岛（应用、日期与时钟）、图标直读文件、拖拽排序、悬停放大点击回弹、运行指示、多显示器/顶部底部/居中、自动隐藏与边缘热区（2px 探测、30ms 弹出、80 units 离开、全屏不露）。
 - 验收：`blood test` 覆盖 core/shell；`--try` 真机中文栏；拖拽/点击/热区/多屏对照 Smooth 通过。
+- 完成情况：`blood test` 38 项通过（core/shell）；真机验证应用列表增减、点击激活、拖拽排序跨激活保持、时长/日期滴答、自动隐藏显示/收起；`tools/e2e-restore.ps1` 42 项通过（含 M3 场景启动与自动隐藏启动隐藏断言）。本机单显示器，多屏逐屏相关路径仅逻辑实现、未实机验证。`config.conf` 读取曾因 `??` 与 `==` 优先级恒回退默认值，已修复并真机验证 auto_hide 生效。
 
 ### M4 窗口预览与拖拽搬窗
 

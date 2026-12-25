@@ -1,0 +1,217 @@
+namespace shell
+fn close(a: f64, b: f64) -> bool {
+    let d = a - b
+    if d < 0.0 {
+        d = -d
+    }
+    d < 0.000001
+}
+
+fn test_layout(shown: i32) -> core.BarLayout {
+    let m = core.Metrics { width: 1280, height: 48, dpi: 96, primary: 1 }
+    core.compute(m, core.Config.default(), shown)
+}
+
+test "hover step approaches target and clamps" {
+    assert hover_step(0.0, true) == 0.18
+    assert hover_step(0.9, true) == 1.0
+    assert close(hover_step(1.0, false), 0.82)
+    assert hover_step(0.1, false) == 0.0
+    assert hover_step(0.0, false) == 0.0
+}
+
+test "tick hover moves only the hovered slot up" {
+    let vals: Vec<f64> = Vec.new()
+    vals.push(0.0)
+    vals.push(0.5)
+    let next = tick_hover(vals, 0)
+    assert next[0] > 0.0
+    assert next[1] < 0.5
+    let none = tick_hover(vals, -1)
+    assert none[0] == 0.0
+    assert close(none[1], 0.32)
+}
+
+test "item scale stays bounded" {
+    assert item_scale(0.0, false) == 1.0
+    assert item_scale(1.0, false) == 1.22
+    assert close(item_scale(1.0, true), 1.12)
+    assert item_scale(-5.0, false) == 1.0
+    assert item_scale(9.0, false) == 1.22
+}
+
+test "hop bounce runs once" {
+    let idle = Hop.new()
+    assert Hop.done(idle) == true
+    assert Hop.lift(idle) == 0.0
+    assert Hop.pop(idle) == 0.0
+    let started = Hop.start(idle)
+    assert started.active == true
+    assert started.t == 0.0
+    let mid = Hop.tick(started, 0.16)
+    assert mid.active == true
+    assert Hop.lift(mid) < -6.0
+    assert Hop.pop(mid) > 0.1
+    let end = Hop.tick(mid, 0.32)
+    assert end.active == false
+    assert end.t == 1.0
+    assert Hop.done(end) == true
+    let again = Hop.tick(end, 0.1)
+    assert again.t == 1.0
+    assert again.active == false
+}
+
+test "bump is zero at ends and one at middle" {
+    assert bump(0.0) == 0.0
+    assert bump(1.0) == 0.0
+    assert bump(0.5) == 1.0
+    assert bump(-1.0) == 0.0
+    assert bump(2.0) == 0.0
+}
+
+test "drag target clamps to visible slots" {
+    let lay = test_layout(3)
+    assert drag_target(lay, lay.item_x0 - 50) == 0
+    assert drag_target(lay, lay.item_x0 + 1) == 0
+    assert drag_target(lay, lay.item_x0 + lay.item_step) == 1
+    assert drag_target(lay, lay.item_x0 + lay.item_step * 2 + 5) == 2
+    assert drag_target(lay, lay.item_x0 + lay.item_step * 10) == 2
+    assert drag_target(test_layout(0), 100) == -1
+}
+
+test "move item reorders forward and backward" {
+    let order: Vec<i32> = Vec.new()
+    order.push(10)
+    order.push(20)
+    order.push(30)
+    order.push(40)
+    let fwd = move_item(order, 10, 2)
+    assert fwd.len() == 4
+    assert fwd[0] == 20
+    assert fwd[1] == 30
+    assert fwd[2] == 10
+    assert fwd[3] == 40
+    let back = move_item(order, 40, 1)
+    assert back[0] == 10
+    assert back[1] == 40
+    assert back[2] == 20
+    assert back[3] == 30
+    let noop = move_item(order, 20, 1)
+    assert noop[0] == 10
+    assert noop[1] == 20
+    assert noop[2] == 30
+    assert noop[3] == 40
+    let low = move_item(order, 30, -5)
+    assert low[0] == 30
+    let high = move_item(order, 30, 99)
+    assert high[3] == 30
+}
+
+test "visible items window" {
+    let order: Vec<i32> = Vec.new()
+    order.push(1)
+    order.push(2)
+    order.push(3)
+    let v = visible_items(order, 1, 2)
+    assert v.len() == 2
+    assert v[0] == 2
+    assert v[1] == 3
+    let past = visible_items(order, 2, 3)
+    assert past.len() == 1
+    assert past[0] == 3
+}
+
+test "pointer click requires press and release on same item" {
+    let lay = test_layout(3)
+    let x0 = lay.item_x0 + 5
+    let y = lay.apps_y + 5
+    let down = on_down(Mouse.new(), lay, x0, y)
+    assert down.state.down == true
+    assert down.action == Action.Press(0)
+    let move1 = on_move(down.state, lay, x0 + 2, y)
+    assert move1.state.dragging == false
+    assert move1.action == Action.None
+    let up = on_up(move1.state, lay, x0 + 3, y)
+    assert up.state.down == false
+    assert up.action == Action.Click(0)
+    assert up.state.hover_slot == -1
+}
+
+test "pointer drag begins past threshold and drops at target slot" {
+    let lay = test_layout(4)
+    let x0 = lay.item_x0 + 5
+    let y = lay.apps_y + 5
+    let down = on_down(Mouse.new(), lay, x0, y)
+    let m = on_move(down.state, lay, x0 + 4, y)
+    assert m.state.dragging == false
+    let drag = on_move(i32_start(m.state), lay, x0 + lay.item_step * 2, y)
+    assert drag.state.dragging == true
+    assert drag.action == Action.Drag(2)
+    let drop = on_up(drag.state, lay, x0 + lay.item_step * 3, y)
+    assert drop.action == Action.Drop(3)
+    assert drop.state.down == false
+    assert drop.state.dragging == false
+}
+
+fn i32_start(m: Mouse) -> Mouse {
+    m
+}
+
+test "pointer hover and leave" {
+    let lay = test_layout(3)
+    let x0 = lay.item_x0 + 5
+    let y = lay.apps_y + 5
+    let h = on_move(Mouse.new(), lay, x0, y)
+    assert h.action == Action.Hover(0)
+    assert h.state.hover_slot == 0
+    let h2 = on_move(h.state, lay, x0, y)
+    assert h2.action == Action.None
+    let gone = on_move(h2.state, lay, 0, 0)
+    assert gone.action == Action.Leave
+    assert gone.state.hover_slot == -1
+    let left = on_leave(h.state, lay, 0, 0)
+    assert left.action == Action.Leave
+}
+
+test "pointer press outside islands is ignored" {
+    let lay = test_layout(3)
+    let d = on_down(Mouse.new(), lay, 0, 0)
+    assert d.state.down == false
+    assert d.action == Action.None
+    let u = on_up(d.state, lay, 0, 0)
+    assert u.action == Action.None
+    let c = on_leave(Mouse.new(), lay, 0, 0)
+    assert c.action == Action.None
+}
+
+test "clock press and click" {
+    let lay = test_layout(3)
+    let cx = lay.clock_x + 10
+    let cy = lay.clock_y + 10
+    let down = on_down(Mouse.new(), lay, cx, cy)
+    assert down.action == Action.Press(-2)
+    let up = on_up(down.state, lay, cx + 1, cy)
+    assert up.action == Action.Click(-2)
+    let release_away = on_up(down.state, lay, 0, 0)
+    assert release_away.action == Action.None
+}
+
+test "release on another item does not click" {
+    let lay = test_layout(3)
+    let x0 = lay.item_x0 + 5
+    let y = lay.apps_y + 5
+    let down = on_down(Mouse.new(), lay, x0, y)
+    let up = on_up(down.state, lay, x0 + lay.item_step, y)
+    assert up.action == Action.None
+}
+
+test "drag release outside keeps last drop target clamped" {
+    let lay = test_layout(3)
+    let x0 = lay.item_x0 + 5
+    let y = lay.apps_y + 5
+    let down = on_down(Mouse.new(), lay, x0, y)
+    let drag = on_move(down.state, lay, x0, y + 100)
+    assert drag.state.dragging == true
+    let drop = on_up(drag.state, lay, lay.item_x0 + lay.item_step * 9, y + 100)
+    assert drop.action == Action.Drop(2)
+}

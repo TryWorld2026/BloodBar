@@ -16,6 +16,7 @@ Package {
                 "native/src/guard.c"
                 "native/src/native.c"
                 "native/src/compose.cpp"
+                "native/src/apps.cpp"
             ]
             include_dirs: ["native/include", "native/src"]
             libs: ["user32.lib", "gdi32.lib", "shell32.lib", "d3d11.lib", "dxgi.lib", "d2d1.lib", "dcomp.lib", "dwrite.lib", "windowscodecs.lib", "dwmapi.lib", "ole32.lib"]

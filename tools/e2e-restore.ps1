@@ -118,7 +118,8 @@ try {
     Check 'input window created' ($p['input_window'] -eq '1') ("input=" + $p['input_window'])
     $sceneLog = @(Get-ChildItem -Path $homeDir -Filter 'bloodbar.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -ErrorAction SilentlyContinue })
     $sceneLogText = ($sceneLog -join "`n")
-    Check 'scene started logged' ($sceneLogText -match 'scene started \d+x\d+ at')
+    Check 'scene started logged' ($sceneLogText -match 'scene started scenes=\d+ edge=(top|bottom)')
+    Check 'apps hook refreshed' ($sceneLogText -match 'apps refreshed count=\d+ icons=\d+')
     $stripParts = ($p['strip'] -split ' ')
     Check 'workarea kept for strip' ($p['workarea'] -ne $null) ("workarea=" + $p['workarea'])
     $stopOut = & $exe --stop 2>&1
@@ -180,7 +181,22 @@ try {
     Check '--try exit 0' ($tryCode -eq 0) ("code=" + $tryCode)
     Check 'taskbar untouched' ($pAfter['taskbar_visible'] -eq $pBefore['taskbar_visible'] -and $pAfter['state_file'] -eq '0')
     Check 'no instance left' ($pAfter['instance_window'] -eq '0')
+
+    Write-Output 'Scenario 7: auto-hide starts hidden (M3)'
+    $cfg = Join-Path $homeDir 'config.conf'
+    Set-Content -Path $cfg -Value @('align=center', 'position=follow', 'auto_hide=true', 'all_monitors=true', 'lang=zh-CN') -Encoding Ascii
+    $proc = Start-Bar 'autohide'
+    Check 'instance running' (Wait-Running $proc)
+    Start-Sleep -Milliseconds 600
+    $p = Probe
+    $ahLog = (Get-Content (Join-Path $homeDir 'bloodbar.log') -ErrorAction SilentlyContinue) -join "`n"
+    Check 'auto-hide config applied' ($ahLog -match 'auto_hide=1')
+    Check 'bar starts hidden' ($p['bar_window'] -eq '1' -and $p['bar_visible'] -eq '0') ("bar=" + $p['bar_window'] + " visible=" + $p['bar_visible'])
+    Check 'strip still mapped' ($p['strip'] -ne 'none') ("strip=" + $p['strip'])
+    & $exe --stop 2>&1 | Out-Null
+    Check 'auto-hide stop restored' (Wait-Restored)
 } finally {
+    Remove-Item -Path (Join-Path $homeDir 'config.conf') -Force -ErrorAction SilentlyContinue
     Assert-Clean
 }
 

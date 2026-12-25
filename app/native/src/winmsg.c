@@ -3,6 +3,8 @@
 
 #define EVENT_MAX 16
 #define TIMER_REHIDE 1
+#define TIMER_CLOCK 2
+#define TIMER_EDGE 3
 
 static HWND g_hwnd = NULL;
 static UINT g_msg_taskbar_created = 0;
@@ -62,6 +64,9 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_CLOSE:
         event_push(BB_EVENT_QUIT);
         return 0;
+    case WM_APP + 1:
+        event_push(BB_EVENT_APPS);
+        return 0;
     case WM_QUERYENDSESSION:
         return TRUE;
     case WM_ENDSESSION:
@@ -72,7 +77,14 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         }
         return 0;
     case WM_TIMER:
-        if (w == TIMER_REHIDE) rehide_tick();
+        if (w == TIMER_REHIDE) {
+            rehide_tick();
+        } else if (w == TIMER_CLOCK) {
+            if (g_hwnd != NULL) KillTimer(g_hwnd, TIMER_CLOCK);
+            event_push(BB_EVENT_TIMER);
+        } else if (w == TIMER_EDGE) {
+            bb_scene_edge_tick();
+        }
         return 0;
     default:
         break;
@@ -103,6 +115,8 @@ int bb_winmsg_init(HINSTANCE hinst) {
 void bb_winmsg_destroy(void) {
     if (g_hwnd != NULL) {
         if (g_takeover_active) KillTimer(g_hwnd, TIMER_REHIDE);
+        KillTimer(g_hwnd, TIMER_CLOCK);
+        KillTimer(g_hwnd, TIMER_EDGE);
         DestroyWindow(g_hwnd);
         g_hwnd = NULL;
     }
@@ -133,6 +147,19 @@ int bb_winmsg_pump(uint32_t timeout_ms) {
     ev = event_pop();
     if (ev != BB_EVENT_NONE) return ev;
     return BB_EVENT_NONE;
+}
+
+void bb_winmsg_post_apps(void) {
+    if (g_hwnd != NULL) PostMessageW(g_hwnd, WM_APP + 1, 0, 0);
+}
+
+int bb_winmsg_set_timer(UINT_PTR id, uint32_t ms) {
+    if (g_hwnd == NULL) return 0;
+    return SetTimer(g_hwnd, id, ms, NULL) != 0 ? 1 : 0;
+}
+
+void bb_winmsg_kill_timer(UINT_PTR id) {
+    if (g_hwnd != NULL) KillTimer(g_hwnd, id);
 }
 
 int bb_winmsg_signal_stop(void) {

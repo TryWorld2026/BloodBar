@@ -47,6 +47,58 @@ extern "C" {
 #define BB_EVENT_TASKBAR_CREATED 1
 #define BB_EVENT_QUIT 2
 #define BB_EVENT_SESSION_END 3
+#define BB_EVENT_TIMER 4
+#define BB_EVENT_APPS 5
+
+/* Monitor metrics (bb_monitor_metrics) */
+typedef struct bb_metrics {
+    int32_t width;
+    int32_t height;
+    int32_t dpi;
+    int32_t primary;
+} bb_metrics;
+
+/* Local wall-clock time (bb_local_time) */
+typedef struct bb_datetime {
+    int32_t year;
+    int32_t month;
+    int32_t day;
+    int32_t weekday;
+    int32_t hour;
+    int32_t minute;
+    int32_t second;
+} bb_datetime;
+
+/* Pointer event from the bar input windows (bb_next_event).
+   kind: 1 move, 2 left down, 3 left up, 4 leave, 5 right down. */
+typedef struct bb_input_event {
+    int32_t kind;
+    int32_t x;
+    int32_t y;
+    int32_t mon;
+    int32_t extra;
+} bb_input_event;
+
+/* Bar layout computed by Blood for one monitor; mirrored by core.BarLayout. */
+typedef struct bb_layout {
+    int32_t apps_x;
+    int32_t apps_y;
+    int32_t apps_w;
+    int32_t apps_h;
+    int32_t clock_x;
+    int32_t clock_y;
+    int32_t clock_w;
+    int32_t clock_h;
+    int32_t item_x0;
+    int32_t item_step;
+    int32_t item_size;
+    int32_t shown;
+    int32_t hovered;
+    int32_t pressed;
+    double hover_t;
+    int32_t hop_item;
+    double hop_t;
+} bb_layout;
 
 /* Version of the C ABI linked into this binary. */
 int32_t bb_abi_version(void);
@@ -137,6 +189,34 @@ int32_t bb_render_view(int32_t view, const char* path_utf8, int32_t layers);
 
 /* Release every graphics/compose resource (used by bb_shutdown). */
 int32_t bb_gfx_cleanup(void);
+
+/*
+ * Bar configuration: align (0 start, 1 center), position (0 follow taskbar
+ * edge, 1 top, 2 bottom), auto_hide (0/1), all_monitors (0/1). Calling while
+ * the scene is running rebuilds the scenes at their new geometry.
+ */
+int32_t bb_scene_config(int32_t align, int32_t position, int32_t auto_hide, int32_t all_monitors);
+
+/* Per-monitor layout, slot hover progress (0..1 per slot) and app id order. */
+int32_t bb_scene_bar(int32_t mon, const bb_layout* layout,
+                     const double* hover, size_t hover_count,
+                     const uint64_t* order, size_t order_count);
+
+/* Clock island text for every scene ("09:05", "12月25日 周五"), UTF-8. */
+int32_t bb_scene_clock(const char* time_utf8, const char* date_utf8);
+
+/* Monitors, time, pointer events, app list. */
+int32_t bb_monitor_count(void);
+int32_t bb_monitor_metrics(int32_t index, bb_metrics* out);
+int32_t bb_local_time(bb_datetime* out);
+int32_t bb_next_event(bb_input_event* out);
+uint32_t bb_apps_version(void);
+int32_t bb_apps_count(void);
+int32_t bb_app_id(int32_t index, uint64_t* out_id);
+int32_t bb_app_activate(uint64_t id);
+int32_t bb_app_activate_index(int32_t index);
+int32_t bb_monitor_bar_h(int32_t index);
+int32_t bb_set_clock_timer(uint32_t ms);
 
 #ifdef __cplusplus
 }

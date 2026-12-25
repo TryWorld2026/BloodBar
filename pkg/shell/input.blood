@@ -1,0 +1,123 @@
+/// Bar pointer state machine: hover, press, click, drag reorder, clock hit.
+namespace shell
+/// Semantic action produced by one pointer event.
+@derive(Copy, Eq)
+pub enum Action {
+    None,
+    Hover(i32),
+    Leave,
+    Press(i32),
+    Click(i32),
+    Drag(i32),
+    Drop(i32),
+}
+
+/// Persistent pointer state for one bar.
+@derive(Copy)
+pub struct Mouse {
+    pub down: bool
+    pub dragging: bool
+    pub down_slot: i32
+    pub down_x: i32
+    pub down_y: i32
+    pub hover_slot: i32
+}
+
+/// State plus the action to dispatch.
+@derive(Copy)
+pub struct Out {
+    pub state: Mouse
+    pub action: Action
+}
+
+/// No pointer interaction yet.
+pub fn Mouse.new() -> Mouse {
+    Mouse { down: false, dragging: false, down_slot: -1, down_x: 0, down_y: 0, hover_slot: -1 }
+}
+
+fn dist_gt(ax: i32, ay: i32, bx: i32, by: i32, limit: i32) -> bool {
+    let dx = ax - bx
+    if dx < 0 { dx = -dx }
+    let dy = ay - by
+    if dy < 0 { dy = -dy }
+    dx > limit || dy > limit
+}
+
+/// Left button down at (x, y).
+pub fn on_down(m: Mouse, lay: core.BarLayout, x: i32, y: i32) -> Out {
+    let slot = core.item_at(lay, x, y)
+    if slot >= 0 {
+        let next = Mouse { down: true, dragging: false, down_slot: slot, down_x: x, down_y: y, hover_slot: slot }
+        return Out { state: next, action: Action.Press(slot) }
+    }
+    if core.in_clock(lay, x, y) {
+        let next = Mouse { down: true, dragging: false, down_slot: -2, down_x: x, down_y: y, hover_slot: -1 }
+        return Out { state: next, action: Action.Press(-2) }
+    }
+    Out { state: Mouse.new(), action: Action.None }
+}
+
+/// Pointer move at (x, y); starts a drag after the 6px threshold.
+pub fn on_move(m: Mouse, lay: core.BarLayout, x: i32, y: i32) -> Out {
+    let slot = core.item_at(lay, x, y)
+    if m.down == false {
+        if slot != m.hover_slot {
+            let next = Mouse { down: false, dragging: false, down_slot: -1, down_x: 0, down_y: 0, hover_slot: slot }
+            if slot < 0 {
+                return Out { state: next, action: Action.Leave }
+            }
+            return Out { state: next, action: Action.Hover(slot) }
+        }
+        return Out { state: m, action: Action.None }
+    }
+    if m.down_slot < 0 {
+        return Out { state: m, action: Action.None }
+    }
+    let dragging = m.dragging || dist_gt(x, y, m.down_x, m.down_y, 6)
+    let next = Mouse { down: true, dragging: dragging, down_slot: m.down_slot, down_x: m.down_x, down_y: m.down_y, hover_slot: slot }
+    if dragging {
+        return Out { state: next, action: Action.Drag(drag_target(lay, x)) }
+    }
+    Out { state: next, action: Action.None }
+}
+
+/// Left button up at (x, y).
+pub fn on_up(m: Mouse, lay: core.BarLayout, x: i32, y: i32) -> Out {
+    if m.down == false {
+        return Out { state: m, action: Action.None }
+    }
+    let cleared = Mouse.new()
+    if m.dragging {
+        let to = drag_target(lay, x)
+        return Out { state: cleared, action: Action.Drop(to) }
+    }
+    let slot = core.item_at(lay, x, y)
+    if m.down_slot >= 0 && slot == m.down_slot {
+        return Out { state: cleared, action: Action.Click(m.down_slot) }
+    }
+    if m.down_slot == -2 && core.in_clock(lay, x, y) {
+        return Out { state: cleared, action: Action.Click(-2) }
+    }
+    Out { state: cleared, action: Action.None }
+}
+
+/// Pointer left the strip or entered a transparent gap.
+pub fn on_leave(m: Mouse, lay: core.BarLayout, x: i32, y: i32) -> Out {
+    if m.down && m.dragging {
+        return Out { state: m, action: Action.Drag(drag_target(lay, x)) }
+    }
+    if m.down {
+        return Out { state: m, action: Action.None }
+    }
+    if m.hover_slot < 0 {
+        return Out { state: m, action: Action.None }
+    }
+    Out { state: Mouse.new(), action: Action.Leave }
+}
+
+/// Right click: context menu request for the slot under the pointer (or -1). Also cancels drags.
+pub fn on_right_down(m: Mouse, lay: core.BarLayout, x: i32, y: i32) -> Out {
+    let slot = core.item_at(lay, x, y)
+    let cleared = Mouse.new()
+    Out { state: cleared, action: Action.Click(slot) }
+}

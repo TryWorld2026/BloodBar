@@ -1,0 +1,127 @@
+namespace core
+
+fn sample_metrics() -> Metrics {
+    Metrics { width: 2560, height: 48, dpi: 96, primary: 1 }
+}
+
+test "weekday known dates" {
+    assert weekday_from_ymd(2026, 12, 25) == 5
+    assert weekday_from_ymd(2026, 1, 1) == 4
+    assert weekday_from_ymd(2000, 1, 1) == 6
+    assert weekday_from_ymd(2024, 2, 29) == 4
+}
+
+test "clock label pads and clamps" {
+    assert clock_label(9, 5) == "09:05"
+    assert clock_label(0, 0) == "00:00"
+    assert clock_label(23, 59) == "23:59"
+    assert clock_label(-1, 61) == "00:59"
+    assert clock_label(99, -3) == "23:00"
+}
+
+test "date labels zh and en" {
+    let dt = DateTime { year: 2026, month: 12, day: 25, weekday: 5, hour: 9, minute: 5, second: 30 }
+    assert date_label(Lang.ZhCn, dt) == "12月25日 周五"
+    assert date_label(Lang.En, dt) == "Dec 25, Fri"
+    assert date_label(Lang.En, DateTime { year: 2026, month: 2, day: 1, weekday: 0, hour: 0, minute: 0, second: 0 }) == "Feb 1, Sun"
+}
+
+test "seconds to next minute" {
+    assert seconds_to_next_minute(0) == 60
+    assert seconds_to_next_minute(59) == 1
+    assert seconds_to_next_minute(80) == 1
+}
+
+test "lang codes" {
+    assert Lang.from_code("en") == Lang.En
+    assert Lang.from_code("zh-CN") == Lang.ZhCn
+    assert Lang.from_code("") == Lang.ZhCn
+    assert Lang.code(Lang.En) == "en"
+    assert weekday(Lang.ZhCn, 0) == "周日"
+    assert weekday(Lang.En, 6) == "Sat"
+    assert weekday(Lang.En, 99) == "Sun"
+}
+
+test "config defaults and round trip" {
+    let d = Config.default()
+    assert d.align == Align.Center
+    assert d.position == Position.Follow
+    assert d.auto_hide == false
+    assert d.all_monitors == true
+    assert d.lang == Lang.ZhCn
+    let text = Config.format(Config { align: Align.Start, position: Position.Bottom, auto_hide: true, all_monitors: false, lang: Lang.En })
+    let p = Config.parse(text)
+    assert p.align == Align.Start
+    assert p.position == Position.Bottom
+    assert p.auto_hide == true
+    assert p.all_monitors == false
+    assert p.lang == Lang.En
+}
+
+test "config parse ignores junk and keeps defaults" {
+    let p = Config.parse("# comment\n\nnonsense\nalign=weird\nposition=top\nlang=en-US\n")
+    assert p.align == Align.Center
+    assert p.position == Position.Top
+    assert p.lang == Lang.En
+    assert p.auto_hide == false
+}
+
+test "layout fits items and keeps islands on screen" {
+    let lay = compute(sample_metrics(), Config.default(), 5)
+    assert lay.shown == 5
+    assert lay.apps_w == 10 * 2 + 5 * 40
+    assert lay.apps_x >= 8
+    assert lay.clock_x + lay.clock_w <= 2560 - 8
+    assert lay.clock_x >= lay.apps_x + lay.apps_w
+    assert lay.apps_y == 8
+    assert lay.apps_h == 32
+    assert lay.item_x0 == lay.apps_x + 10
+}
+
+test "layout clamps count by width" {
+    let tight = Metrics { width: 300, height: 48, dpi: 96, primary: 1 }
+    let lay = compute(tight, Config.default(), 24)
+    assert lay.shown > 0
+    assert lay.clock_x + lay.clock_w <= 300 - 8
+    assert lay.apps_x + lay.apps_w <= lay.clock_x
+}
+
+test "layout start alignment and no apps" {
+    let config = Config { align: Align.Start, position: Position.Follow, auto_hide: false, all_monitors: true, lang: Lang.ZhCn }
+    let lay = compute(sample_metrics(), config, 0)
+    assert lay.shown == 0
+    assert lay.apps_w == 0
+    assert lay.clock_x == 2560 - 8 - 108
+    let empty = compute(sample_metrics(), const_cfg(), 0)
+    assert empty.clock_x + empty.clock_w <= 2560
+    assert empty.clock_x > 0
+}
+
+fn const_cfg() -> Config {
+    Config.default()
+}
+
+test "hit testing items and clock" {
+    let lay = compute(sample_metrics(), Config.default(), 3)
+    assert item_at(lay, lay.item_x0, lay.apps_y) == 0
+    assert item_at(lay, lay.item_x0 + lay.item_step, lay.apps_y) == 1
+    assert item_at(lay, lay.item_x0 + lay.item_step * 2 + lay.item_step - 1, lay.apps_y) == 2
+    assert item_at(lay, lay.item_x0 + lay.item_step * 3, lay.apps_y) == -1
+    assert item_at(lay, lay.item_x0, 0) == -1
+    assert item_at(lay, lay.item_x0 - 1, lay.apps_y) == -1
+    assert in_clock(lay, lay.clock_x + 1, lay.clock_y + 1) == true
+    assert in_clock(lay, lay.clock_x - 1, lay.clock_y) == false
+    assert in_islands(lay, lay.item_x0 + 1, lay.apps_y + 1) == true
+    assert in_islands(lay, 0, 0) == false
+}
+
+test "scaled rounding at dpi" {
+    assert scaled(8, 96) == 8
+    assert scaled(8, 144) == 12
+    assert scaled(8, 120) == 10
+    assert scaled(8, 48) == 8
+}
+
+test "store paths" {
+    assert config_path("C:/home") == "C:/home\\config.conf" || config_path("C:/home") == "C:/home/config.conf"
+}

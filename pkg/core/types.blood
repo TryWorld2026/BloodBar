@@ -1,0 +1,64 @@
+/// Plain-old-data types shared with the native platform layer.
+namespace core
+
+/// Per-monitor metrics for the bar strip (physical pixels).
+@repr(C) @derive(Copy)
+pub struct Metrics {
+    pub width: i32
+    pub height: i32
+    pub dpi: i32
+    pub primary: i32
+}
+
+/// Local wall-clock time from the platform.
+@repr(C) @derive(Copy)
+pub struct DateTime {
+    pub year: i32
+    pub month: i32
+    pub day: i32
+    pub weekday: i32
+    pub hour: i32
+    pub minute: i32
+    pub second: i32
+}
+
+/// Mouse event from the bar input window. kind: 1 move, 2 down, 3 up, 4 leave, 5 right down.
+@repr(C) @derive(Copy)
+pub struct InputEvent {
+    pub kind: i32
+    pub x: i32
+    pub y: i32
+    pub mon: i32
+    pub extra: i32
+}
+
+/// Integer rectangle in strip client pixels.
+@repr(C) @derive(Copy)
+pub struct Rect {
+    pub x: i32
+    pub y: i32
+    pub w: i32
+    pub h: i32
+}
+
+/// Computed bar geometry sent to the renderer. Mirrored by bb_layout in compose.cpp.
+@repr(C)
+pub struct BarLayout {
+    pub apps_x: i32
+    pub apps_y: i32
+    pub apps_w: i32
+    pub apps_h: i32
+    pub clock_x: i32
+    pub clock_y: i32
+    pub clock_w: i32
+    pub clock_h: i32
+    pub item_x0: i32
+    pub item_step: i32
+    pub item_size: i32
+    pub shown: i32
+    pub hovered: i32
+    pub pressed: i32
+    pub hover_t: f64
+    pub hop_item: i32
+    pub hop_t: f64
+}

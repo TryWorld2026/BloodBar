@@ -1,0 +1,137 @@
+/// Bar geometry: islands, item slots and hit rectangles.
+namespace core
+
+/// Scale a logical 96-DPI measurement to physical pixels (rounded).
+pub fn scaled(v: i32, dpi: i32) -> i32 {
+    let d = dpi;
+    if d < 96 {
+        d = 96;
+    }
+    (v * d + 48) / 96
+}
+
+/// Width reserved for the date + clock island at 96 DPI.
+pub const CLOCK_W: i32 = 108
+/// Horizontal gap between islands at 96 DPI.
+pub const ISLAND_GAP: i32 = 8
+/// Horizontal padding inside the apps island at 96 DPI.
+pub const APPS_PAD: i32 = 10
+/// Width of one app slot at 96 DPI.
+pub const ITEM_STEP: i32 = 40
+/// Maximum items laid out on one bar.
+pub const MAX_ITEMS: i32 = 24
+
+/// Compute islands and item slots for one strip. app_count is clamped by fit width.
+pub fn compute(metrics: Metrics, config: Config, app_count: i32) -> BarLayout {
+    let w = metrics.width;
+    let h = metrics.height;
+    let dpi = metrics.dpi;
+    let inset_y = scaled(8, dpi);
+    let inset_x = scaled(8, dpi);
+    let pad = scaled(APPS_PAD, dpi);
+    let step = scaled(ITEM_STEP, dpi);
+    let gap = scaled(ISLAND_GAP, dpi);
+    let clock_w = scaled(CLOCK_W, dpi);
+    let ih = h - inset_y * 2;
+    if ih < 8 {
+        ih = 8;
+    }
+    let count = app_count;
+    if count < 0 {
+        count = 0;
+    }
+    if count > MAX_ITEMS {
+        count = MAX_ITEMS;
+    }
+    let clock_x_edge = w - inset_x - clock_w;
+    // how many app slots fit between the side margins and the clock island
+    let fit = (w - inset_x * 2 - clock_w - gap - pad * 2) / step;
+    let shown = if count < fit { count } else { fit };
+    let shown_clamped = if shown < 0 { 0 } else { shown };
+    let apps_w = if shown_clamped > 0 { pad * 2 + shown_clamped * step } else { 0 };
+    let apps_x = 0;
+    let clock_x = 0;
+    match config.align {
+        .Start => {
+            apps_x = inset_x;
+            clock_x = clock_x_edge;
+        },
+        .Center => {
+            let group = apps_w + clock_w;
+            let total = if apps_w > 0 { group + gap } else { clock_w };
+            let x0 = (w - total) / 2;
+            if x0 < inset_x {
+                x0 = inset_x;
+            }
+            if apps_w > 0 {
+                apps_x = x0;
+                clock_x = x0 + apps_w + gap;
+            } else {
+                apps_x = x0;
+                clock_x = x0;
+            }
+        },
+    }
+    BarLayout {
+        apps_x: apps_x,
+        apps_y: inset_y,
+        apps_w: apps_w,
+        apps_h: ih,
+        clock_x: clock_x,
+        clock_y: inset_y,
+        clock_w: clock_w,
+        clock_h: ih,
+        item_x0: apps_x + pad,
+        item_step: step,
+        item_size: step,
+        shown: shown_clamped,
+        hovered: -1,
+        pressed: -1,
+        hover_t: 0.0,
+        hop_item: -1,
+        hop_t: 0.0,
+    }
+}
+
+/// Top-left of item slot i (0 <= i < shown).
+pub fn item_rect(lay: BarLayout, i: i32) -> Rect {
+    Rect { x: lay.item_x0 + i * lay.item_step, y: lay.apps_y, w: lay.item_size, h: lay.apps_h }
+}
+
+/// App slot under client point, or -1.
+pub fn item_at(lay: BarLayout, x: i32, y: i32) -> i32 {
+    if lay.shown <= 0 {
+        return -1
+    }
+    if y < lay.apps_y || y >= lay.apps_y + lay.apps_h {
+        return -1
+    }
+    let dx = x - lay.item_x0;
+    if dx < 0 {
+        return -1
+    }
+    let i = dx / lay.item_step;
+    if i >= lay.shown {
+        return -1
+    }
+    i
+}
+
+/// True when the point is inside the clock island.
+pub fn in_clock(lay: BarLayout, x: i32, y: i32) -> bool {
+    if lay.clock_w <= 0 {
+        return false
+    }
+    x >= lay.clock_x && x < lay.clock_x + lay.clock_w && y >= lay.clock_y && y < lay.clock_y + lay.clock_h
+}
+
+/// True when the point is inside either island.
+pub fn in_islands(lay: BarLayout, x: i32, y: i32) -> bool {
+    if in_clock(lay, x, y) {
+        return true
+    }
+    if lay.apps_w <= 0 {
+        return false
+    }
+    x >= lay.apps_x && x < lay.apps_x + lay.apps_w && y >= lay.apps_y && y < lay.apps_y + lay.apps_h
+}

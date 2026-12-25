@@ -66,6 +66,16 @@ int32_t bb_scene_stop(void);
 int32_t bb_render_view(int32_t view, const char* path_utf8, int32_t layers);
 int32_t bb_gfx_cleanup(void);
 
+/* apps.cpp + scene shell hooks */
+void bb_input_push(int32_t kind, int32_t x, int32_t y, int32_t mon, int32_t extra);
+void bb_apps_init(HWND notify);
+void bb_apps_shutdown(void);
+void* bb_app_icon_source(uint64_t id);
+int bb_app_is_active(uint64_t id);
+int bb_monitor_rect_at(int index, RECT* out);
+void bb_scene_edge_tick(void);
+void bb_scene_rebuild_all(void);
+
 /* winmsg.c */
 int bb_winmsg_init(HINSTANCE hinst);
 void bb_winmsg_destroy(void);
@@ -73,6 +83,13 @@ HWND bb_winmsg_hwnd(void);
 int bb_winmsg_pump(uint32_t timeout_ms);
 int bb_winmsg_signal_stop(void);
 void bb_winmsg_install_ctrl_handler(void);
+void bb_winmsg_post_apps(void);
+int bb_winmsg_set_timer(UINT_PTR id, uint32_t ms);
+void bb_winmsg_kill_timer(UINT_PTR id);
+
+#define BB_TIMER_CLOCK 2
+#define BB_TIMER_EDGE 3
+int bb_winmsg_set_clock_timer(uint32_t ms);
 
 /* guard.c */
 int bb_guard_spawn(void);

@@ -1,0 +1,52 @@
+/// Config persistence under the BloodBar home directory.
+namespace core
+
+/// Home directory: $BLOODBAR_HOME, else %LOCALAPPDATA%\BloodBar, else ".".
+pub fn home_dir() -> str needs { std.sys.Env } {
+    let h = std.sys.Env.var("BLOODBAR_HOME");
+    if h is .Some(v) {
+        if v.len() > 0 {
+            return v
+        }
+    }
+    let local = std.sys.Env.var("LOCALAPPDATA");
+    if local is .Some(v) {
+        return std.path.join(v, "BloodBar")
+    }
+    "."
+}
+
+/// Path of config.conf inside a home directory.
+pub fn config_path(home: str) -> str {
+    std.path.join(home, "config.conf")
+}
+
+/// Load config.conf; missing or unreadable files yield defaults.
+pub fn load_config(home: str) -> Config needs { std.sys.Fs } {
+    let p = config_path(home);
+    let exists = std.sys.Fs.exists(p) ?? false
+    if exists == false {
+        return Config.default()
+    }
+    let text = std.sys.Fs.read_text(p) ?? "";
+    Config.parse(text)
+}
+
+/// Persist config.conf, creating the home directory when needed. False on IO failure.
+pub fn save_config(home: str, config: Config) -> bool needs { std.sys.Fs } {
+    let dir_ok = try {
+        std.sys.Fs.make_dir_all(home)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+    if dir_ok == false {
+        return false
+    }
+    try {
+        std.sys.write_text(config_path(home), Config.format(config))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}

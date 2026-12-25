@@ -1,0 +1,168 @@
+/// Pure bar interaction helpers: hover/click/hop animation and drag reorder.
+namespace shell
+/// Hover progress toward a target (0 or 1) using a fixed per-frame step.
+pub fn hover_step(current: f64, on: bool) -> f64 {
+    let target = if on { 1.0 } else { 0.0 };
+    let d = target - current;
+    if d > 0.18 {
+        current + 0.18
+    } else if d < -0.18 {
+        current - 0.18
+    } else {
+        target
+    }
+}
+
+/// Hover magnify scale, reduced while the pointer is pressed.
+pub fn item_scale(hover_t: f64, pressed: bool) -> f64 {
+    let t = hover_t;
+    if t < 0.0 {
+        t = 0.0;
+    }
+    if t > 1.0 {
+        t = 1.0;
+    }
+    let s = 1.0 + 0.22 * t - (if pressed { 0.10 } else { 0.0 });
+    if s < 0.8 {
+        0.8
+    } else {
+        s
+    }
+}
+
+/// Advance every slot's hover progress; the item under the pointer grows, others shrink.
+pub fn tick_hover(vals: [f64], hovered: i32) -> Vec<f64> {
+    let out: Vec<f64> = Vec.new()
+    let n = vals.len()
+    let i: u64 = 0
+    while i < n {
+        let on = hovered >= 0 && i == hovered.to_u64()
+        out.push(hover_step(vals[i], on))
+        i += 1
+    }
+    out
+}
+
+/// Unit bump curve: 0 at t=0 and t=1, peaks at 1 when t=0.5.
+pub fn bump(t: f64) -> f64 {
+    let c = t;
+    if c < 0.0 {
+        c = 0.0;
+    }
+    if c > 1.0 {
+        c = 1.0;
+    }
+    4.0 * c * (1.0 - c)
+}
+
+/// One-shot click bounce state.
+@derive(Copy)
+pub struct Hop {
+    pub t: f64
+    pub active: bool
+}
+
+/// Idle hop state.
+pub fn Hop.new() -> Hop {
+    Hop { t: 1.0, active: false }
+}
+
+/// Start a click bounce from the beginning.
+pub fn Hop.start(h: Hop) -> Hop {
+    Hop { t: 0.0, active: true }
+}
+
+/// Advance a bounce by dt seconds over a 0.32s duration.
+pub fn Hop.tick(h: Hop, dt: f64) -> Hop {
+    if h.active == false {
+        return h
+    }
+    let t = h.t + dt / 0.32
+    if t >= 1.0 {
+        Hop { t: 1.0, active: false }
+    } else {
+        Hop { t: t, active: true }
+    }
+}
+
+/// Vertical lift in strip pixels (negative is up) for the bounce.
+pub fn Hop.lift(h: Hop) -> f64 {
+    let b = bump(h.t);
+    -7.0 * b
+}
+
+/// Extra scale for the bounce.
+pub fn Hop.pop(h: Hop) -> f64 {
+    0.12 * bump(h.t)
+}
+
+/// True while the bounce still needs animation frames.
+pub fn Hop.done(h: Hop) -> bool {
+    h.active == false
+}
+
+/// Target slot under a drag x position, clamped to visible slots; -1 when no items.
+pub fn drag_target(lay: core.BarLayout, x: i32) -> i32 {
+    if lay.shown <= 0 {
+        return -1
+    }
+    let rel = x - lay.item_x0
+    if rel <= 0 {
+        return 0
+    }
+    let slot = rel / lay.item_step
+    if slot >= lay.shown {
+        lay.shown - 1
+    } else {
+        slot
+    }
+}
+
+/// Move `item` (app id) to slot `to_slot` in the slot order; the rest shift.
+pub fn move_item(order: [i32], item: i32, to_slot: i32) -> Vec<i32> {
+    let rest: Vec<i32> = Vec.new()
+    let n = order.len()
+    let i: u64 = 0
+    while i < n {
+        if order[i] != item {
+            rest.push(order[i])
+        }
+        i += 1
+    }
+    let mut_slot = to_slot
+    if mut_slot < 0 {
+        mut_slot = 0
+    }
+    let max_slot = rest.len().to_i32()
+    if mut_slot > max_slot {
+        mut_slot = max_slot
+    }
+    let out: Vec<i32> = Vec.new()
+    let j: u64 = 0
+    let target = mut_slot.to_u64()
+    while j < target {
+        out.push(rest[j])
+        j += 1
+    }
+    out.push(item)
+    while j < rest.len() {
+        out.push(rest[j])
+        j += 1
+    }
+    out
+}
+
+/// Copy a window of `order` starting at `offset` (used when some items scroll out).
+pub fn visible_items(order: [i32], offset: i32, shown: i32) -> Vec<i32> {
+    let out: Vec<i32> = Vec.new()
+    let n = order.len().to_i32()
+    let i = 0
+    while i < shown {
+        let idx = offset + i
+        if idx >= 0 && idx < n {
+            out.push(order[idx.to_u64()])
+        }
+        i += 1
+    }
+    out
+}

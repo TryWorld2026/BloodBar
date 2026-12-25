@@ -1,0 +1,82 @@
+/// Pure date and clock formatting (no system calls).
+namespace core
+
+fn pad2(n: i32) -> str {
+    if n < 10 {
+        "0$n"
+    } else {
+        "$n"
+    }
+}
+
+/// 0 = Sunday .. 6 = Saturday for a Gregorian date (Sakamoto).
+pub fn weekday_from_ymd(year: i32, month: i32, day: i32) -> i32 {
+    let y = year;
+    let m = month;
+    if m < 3 {
+        y -= 1;
+    }
+    let t: i32 = 0;
+    match m {
+        1 => t = 0,
+        2 => t = 3,
+        3 => t = 2,
+        4 => t = 5,
+        5 => t = 0,
+        6 => t = 3,
+        7 => t = 5,
+        8 => t = 1,
+        9 => t = 4,
+        10 => t = 6,
+        11 => t = 2,
+        12 => t = 4,
+        _ => t = 0,
+    }
+    let w = (y + y / 4 - y / 100 + y / 400 + t + day) % 7;
+    if w < 0 {
+        w + 7
+    } else {
+        w
+    }
+}
+
+/// 24-hour clock label, e.g. "09:05".
+pub fn clock_label(hour: i32, minute: i32) -> str {
+    let h = hour;
+    let m = minute;
+    if h < 0 {
+        h = 0;
+    }
+    if h > 23 {
+        h = 23;
+    }
+    if m < 0 {
+        m = 0;
+    }
+    if m > 59 {
+        m = 59;
+    }
+    "${pad2(h)}:${pad2(m)}"
+}
+
+/// Localised date label, e.g. "12月25日 周五" or "Dec 25, Fri".
+pub fn date_label(lang: Lang, dt: DateTime) -> str {
+    let wd = weekday(lang, dt.weekday);
+    match lang {
+        .ZhCn => "${dt.month}月${dt.day}日 $wd",
+        .En => "${month_short(dt.month)} ${dt.day}, $wd",
+    }
+}
+
+/// Seconds remaining in the current minute (for the next clock tick).
+pub fn seconds_to_next_minute(second: i32) -> u64 {
+    let s = second;
+    if s < 0 {
+        s = 0;
+    }
+    if s > 59 {
+        s = 59;
+    }
+    let v = 60 - s;
+    v.to_u64()
+}

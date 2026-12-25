@@ -1,0 +1,107 @@
+/// Bar configuration and its config.conf text format.
+namespace core
+
+/// Horizontal placement of the island group.
+@derive(Copy, Eq)
+pub enum Align {
+    Start,
+    Center,
+}
+
+/// Which monitor edge the bar sits on.
+@derive(Copy, Eq)
+pub enum Position {
+    Follow,
+    Top,
+    Bottom,
+}
+
+/// User settings persisted in config.conf.
+@derive(Copy)
+pub struct Config {
+    pub align: Align
+    pub position: Position
+    pub auto_hide: bool
+    pub all_monitors: bool
+    pub lang: Lang
+}
+
+/// Defaults: centered island group, follow the taskbar dock, always shown, all screens, Chinese.
+pub fn Config.default() -> Config {
+    Config { align: Align.Center, position: Position.Follow, auto_hide: false, all_monitors: true, lang: Lang.ZhCn }
+}
+
+/// Parse key=value lines; unknown keys and bad values keep their defaults.
+pub fn Config.parse(text: str) -> Config {
+    let c = Config.default();
+    for line in text.lines() {
+        let t = line.trim();
+        if t == "" || t.starts_with("#") {
+            continue
+        }
+        let parts = t.split("=");
+        if parts.len() < 2 {
+            continue
+        }
+        let key = parts[0].trim();
+        let val = parts[1].trim();
+        if key == "align" {
+            if val == "start" {
+                c.align = Align.Start;
+            } else if val == "center" {
+                c.align = Align.Center;
+            }
+        } else if key == "position" {
+            if val == "follow" {
+                c.position = Position.Follow;
+            } else if val == "top" {
+                c.position = Position.Top;
+            } else if val == "bottom" {
+                c.position = Position.Bottom;
+            }
+        } else if key == "auto_hide" {
+            if val == "true" {
+                c.auto_hide = true;
+            } else if val == "false" {
+                c.auto_hide = false;
+            }
+        } else if key == "all_monitors" {
+            if val == "true" {
+                c.all_monitors = true;
+            } else if val == "false" {
+                c.all_monitors = false;
+            }
+        } else if key == "lang" {
+            c.lang = Lang.from_code(val);
+        }
+    }
+    c
+}
+
+fn align_text(a: Align) -> str {
+    match a {
+        .Start => "start",
+        .Center => "center",
+    }
+}
+
+fn position_text(p: Position) -> str {
+    match p {
+        .Follow => "follow",
+        .Top => "top",
+        .Bottom => "bottom",
+    }
+}
+
+fn bool_text(b: bool) -> str {
+    if b {
+        "true"
+    } else {
+        "false"
+    }
+}
+
+/// Serialise to config.conf text that parses back to the same config.
+pub fn Config.format(c: Config) -> str {
+    "align=${align_text(c.align)}\nposition=${position_text(c.position)}\nauto_hide=${bool_text(c.auto_hide)}\nall_monitors=${bool_text(c.all_monitors)}\nlang=${Lang.code(c.lang)}\n"
+}

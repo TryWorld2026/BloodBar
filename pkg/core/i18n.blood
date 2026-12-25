@@ -1,0 +1,77 @@
+/// Localisation tables (zh-CN and English) for BloodBar UI text.
+namespace core
+
+/// UI language.
+@derive(Copy, Eq)
+pub enum Lang {
+    ZhCn,
+    En,
+}
+
+/// Resolve a config/env language code; anything not English is Chinese.
+pub fn Lang.from_code(code: str) -> Lang {
+    if code == "en" || code == "en-US" || code == "en_US" {
+        Lang.En
+    } else {
+        Lang.ZhCn
+    }
+}
+
+/// Canonical code written to config.conf.
+pub fn Lang.code(l: Lang) -> str {
+    match l {
+        .En => "en",
+        .ZhCn => "zh-CN",
+    }
+}
+
+/// Short weekday name; idx 0 = Sunday. Unknown indexes fall back to Sunday.
+pub fn weekday(l: Lang, idx: i32) -> str {
+    let i = idx;
+    if i < 0 || i > 6 {
+        i = 0;
+    }
+    match l {
+        .ZhCn => {
+            match i {
+                1 => "周一",
+                2 => "周二",
+                3 => "周三",
+                4 => "周四",
+                5 => "周五",
+                6 => "周六",
+                _ => "周日",
+            }
+        },
+        .En => {
+            match i {
+                1 => "Mon",
+                2 => "Tue",
+                3 => "Wed",
+                4 => "Thu",
+                5 => "Fri",
+                6 => "Sat",
+                _ => "Sun",
+            }
+        },
+    }
+}
+
+/// Short month name for the English date label; month is 1..12.
+pub fn month_short(month: i32) -> str {
+    match month {
+        1 => "Jan",
+        2 => "Feb",
+        3 => "Mar",
+        4 => "Apr",
+        5 => "May",
+        6 => "Jun",
+        7 => "Jul",
+        8 => "Aug",
+        9 => "Sep",
+        10 => "Oct",
+        11 => "Nov",
+        12 => "Dec",
+        _ => "",
+    }
+}

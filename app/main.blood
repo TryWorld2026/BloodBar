@@ -20,6 +20,19 @@ extern service native {
     fn bb_scene_reveal(alpha: f64) -> i32 = "bb_scene_reveal"
     fn bb_scene_stop() -> i32 = "bb_scene_stop"
     fn bb_render_view(view: i32, out: std.ffi.CStr, layers: i32) -> i32 = "bb_render_view"
+    fn bb_scene_config(align: i32, position: i32, auto_hide: i32, all_monitors: i32) -> i32 = "bb_scene_config"
+    fn bb_scene_bar(mon: i32, layout: core.BarLayout, hover: [f64], order: [u64]) -> i32 = "bb_scene_bar"
+    fn bb_scene_clock(time_text: std.ffi.CStr, date_text: std.ffi.CStr) -> i32 = "bb_scene_clock"
+    fn bb_monitor_count() -> i32 = "bb_monitor_count"
+    fn bb_monitor_metrics(index: i32, mut out: core.Metrics) -> i32 = "bb_monitor_metrics"
+    fn bb_monitor_bar_h(index: i32) -> i32 = "bb_monitor_bar_h"
+    fn bb_local_time(mut out: core.DateTime) -> i32 = "bb_local_time"
+    fn bb_next_event(mut ev: core.InputEvent) -> i32 = "bb_next_event"
+    fn bb_apps_version() -> u32 = "bb_apps_version"
+    fn bb_apps_count() -> i32 = "bb_apps_count"
+    fn bb_app_id(index: i32, mut out_id: u64) -> i32 = "bb_app_id"
+    fn bb_app_activate_index(index: i32) -> i32 = "bb_app_activate_index"
+    fn bb_set_clock_timer(ms: u32) -> i32 = "bb_set_clock_timer"
 }
 
 pub fn version_line() -> str {
@@ -44,106 +57,377 @@ fn print_err(what: str, code: i32) -> u8 needs { std.sys.Stdio } {
     1
 }
 
-fn run_normal(no_anim: bool) -> u8 needs { native, std.sys.Stdio, std.mem.Arena } {
-    let r = native.bb_init(0);
+fn cstr(s: str) -> std.ffi.CStr needs { std.mem.Arena } {
+    std.ffi.CStr.from_str(s) catch { std.Malformed { .. } => c"" }
+}
+
+fn align_num(a: core.Align) -> i32 {
+    match a {
+        .Start => 0,
+        .Center => 1,
+    }
+}
+
+fn pos_num(p: core.Position) -> i32 {
+    match p {
+        .Follow => 0,
+        .Top => 1,
+        .Bottom => 2,
+    }
+}
+
+fn index_contains(v: [i32], x: i32) -> bool {
+    let i: u64 = 0
+    while i < v.len() {
+        if v[i] == x {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+/// Current app id per native index, in native enumeration order.
+fn app_ids(count: i32) -> Vec<u64> needs { native } {
+    let out: Vec<u64> = Vec.new()
+    let i: i32 = 0
+    while i < count {
+        let id: u64 = 0
+        let _ = native.bb_app_id(i, mut id)
+        out.push(id)
+        i += 1
+    }
+    out
+}
+
+/// Keep the existing slot order by stable app id (HWND), append new apps.
+fn sync_order(old: [i32], old_ids: [u64], new_ids: [u64]) -> Vec<i32> {
+    let out: Vec<i32> = Vec.new()
+    let i: u64 = 0
+    while i < old.len() {
+        let idx = old[i]
+        if idx >= 0 && idx.to_u64() < old_ids.len() {
+            let id = old_ids[idx.to_u64()]
+            let j: u64 = 0
+            while j < new_ids.len() {
+                if new_ids[j] == id && index_contains(out, j.to_i32()) == false {
+                    out.push(j.to_i32())
+                    break
+                }
+                j += 1
+            }
+        }
+        i += 1
+    }
+    let j: i32 = 0
+    while j < new_ids.len().to_i32() {
+        if index_contains(out, j) == false {
+            out.push(j)
+        }
+        j += 1
+    }
+    out
+}
+
+fn index_of_id(ids: [u64], id: u64) -> i32 {
+    let i: u64 = 0
+    while i < ids.len() {
+        if ids[i] == id {
+            return i.to_i32()
+        }
+        i += 1
+    }
+    -1
+}
+
+fn slot_ids(order: [i32], ids: [u64]) -> Vec<u64> {
+    let out: Vec<u64> = Vec.new()
+    let i: u64 = 0
+    while i < order.len() {
+        let idx = order[i]
+        if idx >= 0 && idx.to_u64() < ids.len() {
+            out.push(ids[idx.to_u64()])
+        }
+        i += 1
+    }
+    out
+}
+
+fn hover_idle(vals: [f64], hovered: i32) -> bool {
+    let i: u64 = 0
+    while i < vals.len() {
+        let target: f64 = if hovered >= 0 && i == hovered.to_u64() { 1.0 } else { 0.0 }
+        let d = vals[i] - target
+        if d > 0.001 || d < -0.001 {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+fn update_clock(lang: core.Lang) needs { native, std.mem.Arena } {
+    let dt = core.DateTime { year: 0, month: 1, day: 1, weekday: 0, hour: 0, minute: 0, second: 0 }
+    let _ = native.bb_local_time(mut dt)
+    let time_text = core.clock_label(dt.hour, dt.minute)
+    let date_text = core.date_label(lang, dt)
+    let _ = native.bb_scene_clock(cstr(time_text), cstr(date_text))
+    let _ = native.bb_set_clock_timer(core.seconds_to_next_minute(dt.second).to_u32())
+}
+
+fn push_bars(mons: [core.Metrics], config: core.Config, hover: [f64], order: [u64], hovered: i32, pressed: i32, hop: shell.Hop, hop_item: i32) needs { native } {
+    let n = order.len().to_i32()
+    let i: u64 = 0
+    while i < mons.len() {
+        let lay = core.compute(mons[i], config, n)
+        lay.hovered = hovered
+        lay.pressed = pressed
+        lay.hop_item = hop_item
+        lay.hop_t = hop.t
+        let _ = native.bb_scene_bar(i.to_i32(), lay, hover, order)
+        i += 1
+    }
+}
+
+fn run_normal(no_anim: bool) -> u8 needs { native, std.sys.Stdio, std.mem.Arena, std.sys.Env, std.sys.Fs } {
+    let r = native.bb_init(0)
     if r == -2 {
         return print_err("BloodBar 已在运行", r)
     }
     if r != 0 {
         return print_err("初始化失败", r)
     }
-    let t = native.bb_takeover();
+    let t = native.bb_takeover()
     if t != 0 {
-        let _ = native.bb_shutdown();
+        let _ = native.bb_shutdown()
         return print_err("接管任务栏失败", t)
     }
-    let right = "BloodBar $VERSION";
-    let cr = std.ffi.CStr.from_str(right) catch { std.Malformed { .. } => c"" };
-    let _ = native.bb_scene_label(c"血栏", cr);
-    let g = core.Glass.live();
-    let _ = native.bb_scene_apply(g.backdrop, g.blur, g.tint, g.rim, g.rim_width, g.shadow, g.shadow_blur, g.shadow_dy, g.radius, g.inset);
-    let sc = native.bb_scene_start();
-    if sc < 0 {
-        let _ = native.bb_scene_stop();
-        let _ = native.bb_shutdown();
+    let home = core.home_dir()
+    let config = core.load_config(home)
+    let right = "BloodBar $VERSION"
+    let _ = native.bb_scene_label(c"血栏", cstr(right))
+    let g = core.Glass.live()
+    let _ = native.bb_scene_apply(g.backdrop, g.blur, g.tint, g.rim, g.rim_width, g.shadow, g.shadow_blur, g.shadow_dy, g.radius, g.inset)
+    let _ = native.bb_scene_config(align_num(config.align), pos_num(config.position), if config.auto_hide { 1 } else { 0 }, if config.all_monitors { 1 } else { 0 })
+    let sc = native.bb_scene_start()
+    if sc != 0 {
+        let _ = native.bb_scene_stop()
+        let _ = native.bb_shutdown()
         return print_err("创建玻璃栏失败", sc)
     }
-    let anim = true;
-    if no_anim {
-        anim = false;
-    }
-    let rv = shell.Reveal.new(anim);
-    let last = rv.x;
-    let _ = native.bb_scene_reveal(rv.x);
-    let running = true;
-    while running {
-        let wait: u32 = 4294967295;
-        if shell.Reveal.done(rv) == false {
-            wait = 16;
+
+    // Monitor geometry once the scenes exist (strip height comes from native).
+    let mcount = native.bb_monitor_count()
+    let mons: Vec<core.Metrics> = Vec.new()
+    let mi: i32 = 0
+    while mi < mcount {
+        let m = core.Metrics { width: 0, height: 0, dpi: 96, primary: 0 }
+        let _ = native.bb_monitor_metrics(mi, mut m)
+        let bh = native.bb_monitor_bar_h(mi)
+        if bh > 0 {
+            m.height = bh
+        } else {
+            m.height = core.scaled(48, m.dpi)
         }
-        let ev = native.bb_pump(wait);
+        // Bar geometry scales with the strip it lives in (48px strip = 96 DPI layout).
+        m.dpi = m.height * 2
+        mons.push(m)
+        mi += 1
+    }
+
+    update_clock(config.lang)
+
+    let hover: Vec<f64> = Vec.new()
+    let hi: u64 = 0
+    while hi < 24 {
+        hover.push(0.0)
+        hi += 1
+    }
+    let apps_ver = native.bb_apps_version()
+    let ids = app_ids(native.bb_apps_count())
+    let no_i: Vec<i32> = Vec.new()
+    let no_u: Vec<u64> = Vec.new()
+    let order = sync_order(no_i, no_u, ids)
+    let mouse = shell.Mouse.new()
+    let hop = shell.Hop.new()
+    let hovered: i32 = -1
+    let hop_item: i32 = -1
+    let drag_id: u64 = 0
+    let drag_has = false
+    let dirty = true
+
+    let anim = true
+    if no_anim {
+        anim = false
+    }
+    let rv = shell.Reveal.new(anim)
+    let last = rv.x
+    let _ = native.bb_scene_reveal(rv.x)
+
+    let running = true
+    let first = true
+    while running {
+        let animating = shell.Reveal.done(rv) == false || hop.active || hover_idle(hover, hovered) == false
+        let wait: u32 = 4294967295
+        if animating {
+            wait = 16
+        }
+        let ev = native.bb_pump(wait)
         if ev == 2 || ev == 3 {
-            running = false;
+            running = false
         } else if ev < 0 {
-            let _ = native.bb_scene_stop();
-            let _ = native.bb_shutdown();
+            let _ = native.bb_scene_stop()
+            let _ = native.bb_shutdown()
             return print_err("消息循环失败", ev)
+        } else if ev == 4 {
+            update_clock(config.lang)
         }
         if running {
-            rv = shell.Reveal.tick(rv);
+            // apps list can change on foreground/window events
+            let ver = native.bb_apps_version()
+            if ver != apps_ver || first {
+                apps_ver = ver
+                let next_ids = app_ids(native.bb_apps_count())
+                order = sync_order(order, ids, next_ids)
+                ids = next_ids
+                dirty = true
+            }
+
+            // pointer events from every input window
+            let ev_more = true
+            while ev_more {
+                let ie = core.InputEvent { kind: 0, x: 0, y: 0, mon: 0, extra: 0 }
+                let got = native.bb_next_event(mut ie)
+                if got <= 0 {
+                    ev_more = false
+                } else if ie.mon >= 0 && ie.mon.to_u64() < mons.len() {
+                    let lay = core.compute(mons[ie.mon.to_u64()], config, order.len().to_i32())
+                    let out = match ie.kind {
+                        1 => shell.on_move(mouse, lay, ie.x, ie.y),
+                        2 => shell.on_down(mouse, lay, ie.x, ie.y),
+                        3 => shell.on_up(mouse, lay, ie.x, ie.y),
+                        4 => shell.on_leave(mouse, lay, ie.x, ie.y),
+                        5 => shell.on_right_down(mouse, lay, ie.x, ie.y),
+                        _ => shell.Out { state: mouse, action: shell.Action.None },
+                    }
+                    mouse = out.state
+                    dirty = true
+                    match out.action {
+                        .Hover(slot) => {
+                            hovered = slot
+                        },
+                        .Leave => {
+                            hovered = -1
+                        },
+                        .Press(slot) => {
+                            if slot >= 0 && slot.to_u64() < order.len() {
+                                hovered = slot
+                                let idx = order[slot.to_u64()]
+                                drag_id = ids[idx.to_u64()]
+                                drag_has = true
+                            } else {
+                                drag_has = false
+                                hovered = -1
+                            }
+                        },
+                        .Click(slot) => {
+                            if slot >= 0 && slot.to_u64() < order.len() {
+                                let _ = native.bb_app_activate_index(order[slot.to_u64()])
+                                hop = shell.Hop.start(hop)
+                                hop_item = slot
+                            }
+                        },
+                        .Drag(to) => {
+                            if drag_has && to >= 0 {
+                                let cur = index_of_id(ids, drag_id)
+                                if cur >= 0 {
+                                    order = shell.move_item(order, cur, to)
+                                }
+                            }
+                        },
+                        .Drop(to) => {
+                            if drag_has && to >= 0 {
+                                let cur = index_of_id(ids, drag_id)
+                                if cur >= 0 {
+                                    order = shell.move_item(order, cur, to)
+                                }
+                            }
+                            drag_has = false
+                        },
+                        .None => {},
+                    }
+                }
+            }
+
+            // animations
+            rv = shell.Reveal.tick(rv)
             if rv.x != last {
-                let _ = native.bb_scene_reveal(rv.x);
-                last = rv.x;
+                let _ = native.bb_scene_reveal(rv.x)
+                last = rv.x
+            }
+            hover = shell.tick_hover(hover, hovered)
+            hop = shell.Hop.tick(hop, 0.016)
+            if hop.active == false && hop_item >= 0 {
+                hop_item = -1
+                dirty = true
+            }
+
+            let pressed: i32 = if mouse.down { mouse.down_slot } else { -1 }
+            let pressed_slot = if pressed >= 0 { pressed } else { -1 }
+            if dirty || animating || first {
+                push_bars(mons, config, hover, slot_ids(order, ids), hovered, pressed_slot, hop, hop_item)
+                dirty = false
+                first = false
             }
         }
     }
-    let _ = native.bb_scene_stop();
-    let s = native.bb_shutdown();
+    let _ = native.bb_scene_stop()
+    let s = native.bb_shutdown()
     if s != 0 {
         return print_err("退出时恢复任务栏失败", s)
     }
-    let _ = say("BloodBar 已退出，任务栏已恢复。\n");
+    let _ = say("BloodBar 已退出，任务栏已恢复。\n")
     0
 }
 
 fn run_try() -> u8 needs { native, std.sys.Stdio } {
-    let r = native.bb_init(1);
+    let r = native.bb_init(1)
     if r == -2 {
         return print_err("BloodBar 已在运行", r)
     }
     if r != 0 {
         return print_err("初始化失败", r)
     }
-    let p = native.bb_probe();
-    let _ = native.bb_shutdown();
+    let p = native.bb_probe()
+    let _ = native.bb_shutdown()
     if p != 0 {
         return print_err("平台探测失败", p)
     }
-    let _ = say("--try：未隐藏任务栏，环境检查通过。\n");
+    let _ = say("--try：未隐藏任务栏，环境检查通过。\n")
     0
 }
 
 fn run_restore() -> u8 needs { native, std.sys.Stdio } {
-    let r = native.bb_restore();
+    let r = native.bb_restore()
     if r == 0 {
-        let _ = say("任务栏已恢复。\n");
+        let _ = say("任务栏已恢复。\n")
         return 0
     }
     if r == 1 {
-        let _ = say("没有需要恢复的任务栏状态。\n");
+        let _ = say("没有需要恢复的任务栏状态。\n")
         return 0
     }
     print_err("恢复失败", r)
 }
 
 fn run_stop() -> u8 needs { native, std.sys.Stdio } {
-    let r = native.bb_signal_stop();
+    let r = native.bb_signal_stop()
     if r == 0 {
-        let _ = say("已请求 BloodBar 退出。\n");
+        let _ = say("已请求 BloodBar 退出。\n")
         return 0
     }
     if r == -6 {
-        let _ = say("BloodBar 未在运行。\n");
+        let _ = say("BloodBar 未在运行。\n")
         return 1
     }
     print_err("发送停止请求失败", r)
@@ -151,10 +435,10 @@ fn run_stop() -> u8 needs { native, std.sys.Stdio } {
 
 fn run_guard(pid: u32) -> u8 needs { native, std.sys.Stdio } {
     if pid == 0 {
-        let _ = say("用法：bloodbar --guard --wait-pid <PID>\n");
+        let _ = say("用法：bloodbar --guard --wait-pid <PID>\n")
         return 2
     }
-    let r = native.bb_guard_main(pid);
+    let r = native.bb_guard_main(pid)
     if r == 0 {
         return 0
     }
@@ -162,7 +446,7 @@ fn run_guard(pid: u32) -> u8 needs { native, std.sys.Stdio } {
 }
 
 fn run_strip() -> u8 needs { native, std.sys.Stdio } {
-    let r = native.bb_strip();
+    let r = native.bb_strip()
     if r == 0 {
         return 0
     }
@@ -192,30 +476,29 @@ fn layer_mask(spec: str) -> i32 {
 
 fn run_render(opts: core.Options) -> u8 needs { native, std.sys.Stdio, std.mem.Arena } {
     if opts.render_out == "" {
-        let _ = say("用法：bloodbar --render <view> <out.png> [--layers all|shadow|backdrop|tint|rim|text]\n");
+        let _ = say("用法：bloodbar --render <view> <out.png> [--layers all|shadow|backdrop|tint|rim|text]\n")
         return 2
     }
     if opts.render_view != "bar" {
-        let _ = say("错误：未知视图 ${opts.render_view}（支持 bar）\n");
+        let _ = say("错误：未知视图 ${opts.render_view}（支持 bar）\n")
         return 2
     }
-    let mask = layer_mask(opts.render_layers);
+    let mask = layer_mask(opts.render_layers)
     if mask < 0 {
-        let _ = say("错误：未知图层 ${opts.render_layers}（支持 all/shadow/backdrop/tint/rim/text）\n");
+        let _ = say("错误：未知图层 ${opts.render_layers}（支持 all/shadow/backdrop/tint/rim/text）\n")
         return 2
     }
-    let r = native.bb_init(4);
+    let r = native.bb_init(4)
     if r != 0 {
         return print_err("初始化渲染环境失败", r)
     }
-    let right = "BloodBar $VERSION";
-    let cr = std.ffi.CStr.from_str(right) catch { std.Malformed { .. } => c"" };
-    let _ = native.bb_scene_label(c"血栏", cr);
-    let g = core.Glass.wallpaper();
-    let _ = native.bb_scene_apply(g.backdrop, g.blur, g.tint, g.rim, g.rim_width, g.shadow, g.shadow_blur, g.shadow_dy, g.radius, g.inset);
-    let out = std.ffi.CStr.from_str(opts.render_out) catch { std.Malformed { .. } => c"" };
-    let v = native.bb_render_view(1, out, mask);
-    let s = native.bb_shutdown();
+    let right = "BloodBar $VERSION"
+    let _ = native.bb_scene_label(c"血栏", cstr(right))
+    let g = core.Glass.wallpaper()
+    let _ = native.bb_scene_apply(g.backdrop, g.blur, g.tint, g.rim, g.rim_width, g.shadow, g.shadow_blur, g.shadow_dy, g.radius, g.inset)
+    let out = cstr(opts.render_out)
+    let v = native.bb_render_view(1, out, mask)
+    let s = native.bb_shutdown()
     if v != 0 {
         return print_err("渲染失败", v)
     }
@@ -225,9 +508,9 @@ fn run_render(opts: core.Options) -> u8 needs { native, std.sys.Stdio, std.mem.A
     0
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     provide { native, std.mem.Arena } {
-        let opts = core.parse_args(std.os.args());
+        let opts = core.parse_args(std.os.args())
         match opts.mode {
             .Run => run_normal(opts.no_anim),
             .Try => run_try(),
@@ -238,12 +521,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             .Help => say(usage_text()),
             .Strip => run_strip(),
             .Probe => {
-                let r = native.bb_probe();
+                let r = native.bb_probe()
                 if r == 0 { 0 } else { 1 }
             },
             .Render => run_render(opts),
             .Unknown => {
-                let _ = say(usage_text());
+                let _ = say(usage_text())
                 2
             },
         }
