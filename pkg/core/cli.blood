@@ -1,0 +1,69 @@
+/// Command-line parsing for the BloodBar entry point.
+namespace core
+
+/// What the process should do for this invocation.
+@derive(Copy, Eq)
+pub enum Mode {
+    Run,
+    Try,
+    Restore,
+    Stop,
+    Guard,
+    Version,
+    Help,
+    Strip,
+    Probe,
+    Unknown,
+}
+
+/// Parsed command-line options.
+@derive(Copy, Eq)
+pub struct Options {
+    pub mode: Mode
+    pub wait_pid: u32
+}
+
+/// Default options: run normally.
+pub fn Options.default() -> Options {
+    Options { mode: Mode.Run, wait_pid: 0 }
+}
+
+/// Parse arguments (without the program name).
+pub fn parse_args(args: [str]) -> Options {
+    let opts = Options.default();
+    let i: u64 = 0;
+    while i < args.len() {
+        let a = args[i];
+        if a == "--try" {
+            opts.mode = Mode.Try;
+        } else if a == "--restore" {
+            opts.mode = Mode.Restore;
+        } else if a == "--stop" {
+            opts.mode = Mode.Stop;
+        } else if a == "--guard" {
+            opts.mode = Mode.Guard;
+        } else if a == "--version" || a == "-V" {
+            opts.mode = Mode.Version;
+        } else if a == "--help" || a == "-h" {
+            opts.mode = Mode.Help;
+        } else if a == "--strip" {
+            opts.mode = Mode.Strip;
+        } else if a == "--probe" {
+            opts.mode = Mode.Probe;
+        } else if a == "--wait-pid" {
+            if i + 1 < args.len() {
+                opts.wait_pid = parse_pid(args[i + 1]);
+                i += 1;
+            }
+        } else {
+            opts.mode = Mode.Unknown;
+        }
+        i += 1;
+    }
+    opts
+}
+
+fn parse_pid(s: str) -> u32 {
+    let v = std.num.parse_u64(s) catch { std.Malformed { .. } => 0, std.Overflow { .. } => 0 };
+    if v > 4294967295 { 0 } else { v.to_u32() }
+}

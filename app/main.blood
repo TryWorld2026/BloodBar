@@ -2,12 +2,161 @@ namespace bloodbar
 
 pub const VERSION: str = "0.1.0"
 
+extern service native {
+    fn bb_abi_version() -> i32 = "bb_abi_version"
+    fn bb_console_utf8() -> i32 = "bb_console_utf8"
+    fn bb_init(flags: u32) -> i32 = "bb_init"
+    fn bb_takeover() -> i32 = "bb_takeover"
+    fn bb_pump(timeout_ms: u32) -> i32 = "bb_pump"
+    fn bb_shutdown() -> i32 = "bb_shutdown"
+    fn bb_restore() -> i32 = "bb_restore"
+    fn bb_signal_stop() -> i32 = "bb_signal_stop"
+    fn bb_guard_main(pid: u32) -> i32 = "bb_guard_main"
+    fn bb_strip() -> i32 = "bb_strip"
+    fn bb_probe() -> i32 = "bb_probe"
+}
+
 pub fn version_line() -> str {
     "BloodBar $VERSION\n"
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out(version_line())?
+pub fn usage_text() -> str {
+    "BloodBar $VERSION\n\n用法:\n  bloodbar              接管任务栏（隐藏原生任务栏并保留底部区域）\n  bloodbar --try        只检查环境，不隐藏任务栏\n  bloodbar --stop       让正在运行的实例退出并恢复任务栏\n  bloodbar --restore    崩溃后手动恢复任务栏\n  bloodbar --strip      打印当前保留的底部区域\n  bloodbar --probe      打印平台探测信息\n  bloodbar --version    显示版本\n  bloodbar --help       显示本帮助\n"
+}
+
+fn say(s: str) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(s)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}
+
+fn print_err(what: str, code: i32) -> u8 needs { std.sys.Stdio } {
+    let _ = say("错误：$what（错误码 $code）\n")
+    1
+}
+
+fn run_normal() -> u8 needs { native, std.sys.Stdio } {
+    let r = native.bb_init(0);
+    if r == -2 {
+        return print_err("BloodBar 已在运行", r)
+    }
+    if r != 0 {
+        return print_err("初始化失败", r)
+    }
+    let t = native.bb_takeover();
+    if t != 0 {
+        let _ = native.bb_shutdown();
+        return print_err("接管任务栏失败", t)
+    }
+    let running = true;
+    while running {
+        let ev = native.bb_pump(4294967295);
+        if ev == 2 || ev == 3 {
+            running = false;
+        } else if ev < 0 {
+            let _ = native.bb_shutdown();
+            return print_err("消息循环失败", ev)
+        }
+    }
+    let s = native.bb_shutdown();
+    if s != 0 {
+        return print_err("退出时恢复任务栏失败", s)
+    }
+    let _ = say("BloodBar 已退出，任务栏已恢复。\n");
+    0
+}
+
+fn run_try() -> u8 needs { native, std.sys.Stdio } {
+    let r = native.bb_init(1);
+    if r == -2 {
+        return print_err("BloodBar 已在运行", r)
+    }
+    if r != 0 {
+        return print_err("初始化失败", r)
+    }
+    let p = native.bb_probe();
+    let _ = native.bb_shutdown();
+    if p != 0 {
+        return print_err("平台探测失败", p)
+    }
+    let _ = say("--try：未隐藏任务栏，环境检查通过。\n");
+    0
+}
+
+fn run_restore() -> u8 needs { native, std.sys.Stdio } {
+    let r = native.bb_restore();
+    if r == 0 {
+        let _ = say("任务栏已恢复。\n");
+        return 0
+    }
+    if r == 1 {
+        let _ = say("没有需要恢复的任务栏状态。\n");
+        return 0
+    }
+    print_err("恢复失败", r)
+}
+
+fn run_stop() -> u8 needs { native, std.sys.Stdio } {
+    let r = native.bb_signal_stop();
+    if r == 0 {
+        let _ = say("已请求 BloodBar 退出。\n");
+        return 0
+    }
+    if r == -6 {
+        let _ = say("BloodBar 未在运行。\n");
+        return 1
+    }
+    print_err("发送停止请求失败", r)
+}
+
+fn run_guard(pid: u32) -> u8 needs { native, std.sys.Stdio } {
+    if pid == 0 {
+        let _ = say("用法：bloodbar --guard --wait-pid <PID>\n");
+        return 2
+    }
+    let r = native.bb_guard_main(pid);
+    if r == 0 {
+        return 0
+    }
+    print_err("守护进程恢复任务栏失败", r)
+}
+
+fn run_strip() -> u8 needs { native, std.sys.Stdio } {
+    let r = native.bb_strip();
+    if r == 0 {
+        return 0
+    }
+    if r == 1 {
+        return 1
+    }
+    print_err("读取保留区域失败", r)
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    provide { native } {
+        let opts = core.parse_args(std.os.args());
+        match opts.mode {
+            .Run => run_normal(),
+            .Try => run_try(),
+            .Restore => run_restore(),
+            .Stop => run_stop(),
+            .Guard => run_guard(opts.wait_pid),
+            .Version => say(version_line()),
+            .Help => say(usage_text()),
+            .Strip => run_strip(),
+            .Probe => {
+                let r = native.bb_probe();
+                if r == 0 { 0 } else { 1 }
+            },
+            .Unknown => {
+                let _ = say(usage_text());
+                2
+            },
+        }
+    }
 }
 
 test "prints name and version" {

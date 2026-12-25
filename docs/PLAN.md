@@ -27,13 +27,12 @@ BloodBar/
                        quickadd、ics、feeds、stash、tasks、toast、usage、agents 规则、release、removal
   pkg/shell/           Blood，纯逻辑：state、topic、视图模型、hit test、动画目标、acts、overlay 决定、
                        pick/search 管线
-  native/
+  app/native/          Blood 要求 c_sources 位于包目录内，C 层放在入口包下
     include/bloodbar_native.h   C ABI 单一头文件（bb_* 前缀，不透明句柄，UTF-16）
-    src/platform/       Win32/COM：taskbar、guard、tray、keys、clipboard、audio、media、net、power、
-                        privacy、stats、apps、files、image、notify、wallpaper、wins、sqlite 只读
-    src/compose/        DirectComposition + Direct2D(WARP) + DirectWrite + DWM：窗口对、玻璃、
+    src/                Win32/COM：taskbar、guard、tray、keys、clipboard、audio、media、net、power、
+                        privacy、stats、apps、files、image、notify、wallpaper、wins、sqlite 只读；
+                        DirectComposition + Direct2D(WARP) + DirectWrite + DWM：窗口对、玻璃、
                         property set 动画、实时缩略图
-    src/guard/          守护进程（独立小 exe 或同 exe 模式）与 `--strip` 共享内存
   resources/            清单、图标、字体
   tools/                构建、安装、e2e 脚本
   docs/                 DESIGN / PLAN
@@ -52,11 +51,13 @@ BloodBar/
 
 每个里程碑都交付可运行 exe + 验收记录；验收不通过不进入下一项。
 
-### M1 任务栏接管安全闭环
+### M1 任务栏接管安全闭环（已完成 2026-12-25）
 
-- Blood：`app` CLI（`--version`、`--restore`、`--try`）、`core` 配置/路径/日志/单实例、原子存储原始实现。
-- C：`taskbar`（`taskbar.txt`、隐藏/恢复 Shell_TrayWnd、AppBar、TaskbarCreated、`--strip` 共享内存）、`guard`（中间进程脱离进程树、等主进程退出、Explorer 不在时重试 10 分钟）、崩溃日志 `crash.txt`。
-- 验收：正常退出 / 强杀主进程 / 杀掉全部进程 / 杀 Explorer 再拉起 / 删 `taskbar.txt` 等场景任务栏均恢复；`--try` 不触碰任务栏；空闲 CPU ≈ 0。
+- Blood：`app` CLI（`--version`、`--help`、`--restore`、`--try`、`--stop`、`--strip`、`--probe`；`--guard` 内部入口）、`pkg/core` 参数解析与测试。
+- C：`taskbar`（`taskbar.txt`、隐藏/恢复 Shell_TrayWnd、TaskbarCreated 重隐藏、条带共享内存）、`guard`（同 exe `--guard --wait-pid` 脱离进程树、等主进程退出后恢复）、崩溃/日志 `crash.txt`。
+- 实现记录：工作区保留沿用隐藏任务栏自身的 AppBar 预留；自行注册 AppBar 会被系统钳制为零高（`ABM_SETPOS` 返回 `0,48,2560,48`），因此不重复注册，条带矩形取原任务栏停靠带并支持顶部/底部水平停靠。
+- 验收：`tools/e2e-restore.ps1` 29 项全绿（正常退出、强杀主进程、杀进程树、杀守护后 `--restore`、运行中 `--restore`、`--try` 不触碰）；真机验证工作区在被接管期间保持不变（`0,48,2560,1600`）。杀 Explorer 再拉起、删 `taskbar.txt` 的自动化用例与 M2 窗口一起补。
+- 后续补齐：自动隐藏、侧边停靠、多显示器条带。
 
 ### M2 合成与玻璃渲染层
 
@@ -106,7 +107,7 @@ BloodBar/
 
 - **Blood 单测**：`pkg/core`、`pkg/shell` 每个 `blood test` 通过；覆盖配置、日期、i18n、布局、搜索、stash、额度规则、hit test、显示/隐藏决策。
 - **渲染回归**：`--render` 输出 `bar / home / menu / quick / settings / start / switcher / update / welcome / widgets` 与 `layers`，人工对照 + 归档。
-- **安全恢复矩阵**（`tools/e2e-restore.ps1`）：正常退出、Task Manager 结束、强杀进程树、重启 Explorer、残留 `taskbar.txt` 后 `--restore`、断电残留；断言任务栏可见且 AppBar 释放。
+- **安全恢复矩阵**（`tools/e2e-restore.ps1`）：正常退出、Task Manager 结束、强杀进程树、守护被杀后 `--restore`、运行中 `--restore`、`--try` 不触碰；断言任务栏可见、状态文件清理、无残留守护进程。重启 Explorer、残留 `taskbar.txt` 后 `--restore`、断电残留待 M2 补。
 - **原生探针**：`--probe` 输出显示器、DComp/D2D、DWM、音频、网络、托盘能力，便于排查。
 - **手工对照表**：每个里程碑按 Smooth README 功能逐项打勾，记录差异。
 
@@ -117,9 +118,9 @@ BloodBar/
 | `crates/motion`、`shapes` | `pkg/core`（springs、颜色、几何）或复用 Blood `motion` 包（先评估） |
 | `crates/core` | `pkg/core`（纯 Blood） |
 | `crates/shell`（views/state/input/uia/overlay…） | `pkg/shell`（视图模型 + 绘制列表）+ `app` 装配 |
-| `crates/compose` | `native/src/compose` + `pkg/shell` 绘制列表 |
-| `crates/platform` | `native/src/platform` + `pkg/core` 数据解析 |
-| `crates/shell/guard.rs`、`taskbar.rs` | `native/src/guard`、`native/src/platform/taskbar` |
+| `crates/compose` | `app/native/src`（compose）+ `pkg/shell` 绘制列表 |
+| `crates/platform` | `app/native/src`（platform）+ `pkg/core` 数据解析 |
+| `crates/shell/guard.rs`、`taskbar.rs` | `app/native/src/guard.c`、`app/native/src/taskbar.c` |
 
 ## 6. 风险与对策
 

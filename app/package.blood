@@ -2,4 +2,21 @@ Package {
     name: "bloodbar"
     version: "0.1.0"
     entry: "bloodbar.main"
+    deps: [
+        Dep { name: "bloodbar.core", source: .Path { path: "../pkg/core" } }
+    ]
+    ffi: Ffi {
+        symbols: ["bb_*"]
+        windows: Link {
+            c_sources: [
+                "native/src/util.c"
+                "native/src/winmsg.c"
+                "native/src/taskbar.c"
+                "native/src/guard.c"
+                "native/src/native.c"
+            ]
+            include_dirs: ["native/include", "native/src"]
+            libs: ["user32.lib", "shell32.lib"]
+        }
+    }
 }

@@ -1,0 +1,36 @@
+namespace core
+
+test "default is run" {
+    let o = parse_args([]);
+    assert o.mode is .Run
+    assert o.wait_pid == 0
+}
+
+test "parses mode flags" {
+    assert parse_args(["--try"]).mode is .Try
+    assert parse_args(["--restore"]).mode is .Restore
+    assert parse_args(["--stop"]).mode is .Stop
+    assert parse_args(["--guard"]).mode is .Guard
+    assert parse_args(["--version"]).mode is .Version
+    assert parse_args(["-V"]).mode is .Version
+    assert parse_args(["--help"]).mode is .Help
+    assert parse_args(["-h"]).mode is .Help
+    assert parse_args(["--strip"]).mode is .Strip
+    assert parse_args(["--probe"]).mode is .Probe
+}
+
+test "parses wait-pid" {
+    let o = parse_args(["--guard", "--wait-pid", "4321"]);
+    assert o.mode is .Guard
+    assert o.wait_pid == 4321
+    assert parse_args(["--guard", "--wait-pid", "abc"]).wait_pid == 0
+    assert parse_args(["--guard", "--wait-pid"]).wait_pid == 0
+    assert parse_args(["--guard", "--wait-pid", "-5"]).wait_pid == 0
+    assert parse_args(["--guard", "--wait-pid", "99999999999999999999999999"]).wait_pid == 0
+}
+
+test "unknown argument" {
+    assert parse_args(["--bogus"]).mode is .Unknown
+    assert parse_args(["hello"]).mode is .Unknown
+    assert parse_args(["--bogus", "--try"]).mode is .Try
+}

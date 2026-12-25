@@ -10,24 +10,41 @@
 
 ## 状态
 
-早期骨架（M0）。还没有可用功能。
+M1 任务栏接管安全闭环已完成：接管时隐藏系统任务栏，守护进程在主进程退出后自动恢复，崩溃残留可 `--restore` 手动恢复。尚无可见界面（M2 起）。
+
+| 命令 | 说明 |
+| --- | --- |
+| `bloodbar.exe` | 接管任务栏（隐藏 Shell_TrayWnd 并启动守护进程） |
+| `bloodbar.exe --try` | 演练模式：初始化并记录日志，不触碰任务栏 |
+| `bloodbar.exe --stop` | 请求运行中的实例退出并恢复任务栏 |
+| `bloodbar.exe --restore` | 恢复被隐藏的任务栏（清理残留状态） |
+| `bloodbar.exe --strip` | 打印当前血栏条带矩形 |
+| `bloodbar.exe --probe` | 输出诊断信息（任务栏可见性、状态文件、条带、工作区） |
+| `bloodbar.exe --version` | 输出版本 |
+
+安全行为：
+
+- 接管前把原始任务栏状态写入 `%LOCALAPPDATA%\BloodBar\taskbar.txt`（可用 `BLOODBAR_HOME` 覆盖目录）。
+- 守护进程脱离进程树等待主进程，主进程正常或异常退出后恢复任务栏；守护进程也被杀时任务栏保持隐藏，`--restore` 可恢复。
+- 工作区由隐藏任务栏自带的 AppBar 预留保留（自带 AppBar 在同一边缘会被系统钳制为零高），条带矩形取自原任务栏停靠带。
+- M1 只识别顶部/底部水平停靠的任务栏；自动隐藏、侧边停靠留待后续里程碑。
 
 ## 路线
 
 完整重写计划（基线 Smooth v0.4.1，M1–M9 与验收）见 [docs/PLAN.md](docs/PLAN.md)。
 
 - **M0 骨架**：Blood 工作区、应用入口、许可证。
-- **M1 任务栏接管**：隐藏 / 恢复任务栏 + 守护进程；`--try` / `--restore`。
+- **M1 任务栏接管（已完成）**：隐藏 / 恢复任务栏 + 守护进程；`--try` / `--restore` / `--stop` / `--strip` / `--probe`。
 - **M2 合成与玻璃层**：DirectComposition + Direct2D 点击穿透窗口，每屏一对窗口；玻璃岛；`--render`。
 - **M3–M8 功能对等**：栏与岛、窗口预览与拖拽、pill / 主面板 / 剪贴板 / 截图、键盘与搜索、快捷设置与托盘、小组件与数据源。
 - **M9 分发**：设置、安装、更新、CI、中文文档与发布。
 
 ## 架构
 
-- `app/` — Blood 可执行入口。
+- `app/` — Blood 可执行入口；`app/native/` — Win32 / COM 的 C 层，供 Blood FFI 调用（Blood 要求 `c_sources` 位于包目录内）。
 - `pkg/core/` — 纯逻辑（Blood）。
-- `pkg/shell/` — 视图模型与状态（Blood）。
-- `native/` — Win32 / COM 的 C 层，供 Blood FFI 调用。
+- `pkg/shell/` — 视图模型与状态（Blood，后续里程碑）。
+- `tools/` — 端到端脚本（`e2e-restore.ps1` 覆盖恢复安全矩阵）。
 
 ## 构建
 
@@ -36,8 +53,12 @@
 ```sh
 blood check
 blood test
-blood build main -o bloodbar.exe
+blood lint
+blood build bloodbar.main -o bloodbar.exe
+powershell -ExecutionPolicy Bypass -File tools/e2e-restore.ps1
 ```
+
+`tools/e2e-restore.ps1` 会真实隐藏本机任务栏，只在桌面会话中运行（CI 只做 `--try` / `--probe` 冒烟）。
 
 ## 参与
 

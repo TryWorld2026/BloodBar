@@ -1,0 +1,67 @@
+#pragma once
+
+#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
+#define WIN32_LEAN_AND_MEAN
+#define UNICODE
+#define _UNICODE
+
+#include <windows.h>
+#include <stdint.h>
+
+#include "../include/bloodbar_native.h"
+
+#define BB_MAX_PATH 1024
+#define BB_MSG_CLASS_NAME L"BloodBar.Message"
+
+typedef struct {
+    WCHAR home[BB_MAX_PATH];
+    WCHAR taskbar_file[BB_MAX_PATH];
+    WCHAR log_file[BB_MAX_PATH];
+    WCHAR crash_file[BB_MAX_PATH];
+} bb_paths;
+
+/* util.c */
+extern bb_paths g_paths;
+int bb_paths_ensure(void);
+void bb_wappend(WCHAR* dst, size_t cap, const WCHAR* src);
+int bb_utf8_to_utf16(const char* s, WCHAR* out, int cap);
+int bb_utf16_to_utf8(const WCHAR* w, char* out, int cap);
+void bb_log_init(void);
+void bb_log(const char* level, const char* fmt, ...);
+void bb_crash_install(void);
+int bb_mutex_acquire(void);
+void bb_mutex_release(void);
+void bb_console_set_utf8(void);
+
+/* taskbar.c */
+int bb_tray_hide(void);
+int bb_tray_show(void);
+int bb_tray_any_visible(void);
+int bb_tray_capture_rect(RECT* out);
+int bb_strip_from_tray(const RECT* tray, RECT* strip);
+void bb_strip_record(const RECT* strip);
+int bb_taskbar_state_exists(void);
+int bb_taskbar_state_write(void);
+int bb_taskbar_state_remove(void);
+int bb_taskbar_restore_once(void);
+
+int bb_strip_read_print(void);
+int bb_strip_probe(int* found, int32_t out[4]);
+
+/* winmsg.c */
+int bb_winmsg_init(HINSTANCE hinst);
+void bb_winmsg_destroy(void);
+HWND bb_winmsg_hwnd(void);
+int bb_winmsg_pump(uint32_t timeout_ms);
+int bb_winmsg_signal_stop(void);
+void bb_winmsg_install_ctrl_handler(void);
+
+/* guard.c */
+int bb_guard_spawn(void);
+int bb_guard_wait_and_restore(uint32_t pid);
+
+/* native.c */
+extern int g_takeover_active;

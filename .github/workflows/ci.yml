@@ -34,8 +34,14 @@ jobs:
       - name: Test
         run: blood test
 
+      - name: Lint
+        run: blood lint
+
       - name: Build
-        run: blood build main -o bloodbar.exe
+        run: blood build bloodbar.main -o bloodbar.exe
 
       - name: Smoke
-        run: .\bloodbar.exe
+        run: |
+          .\bloodbar.exe --version
+          .\bloodbar.exe --probe
+          .\bloodbar.exe --try
