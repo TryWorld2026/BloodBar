@@ -10,17 +10,20 @@
 
 ## 路线
 
+完整重写计划（基线 Smooth v0.4.1，M1–M9 与验收）见 [docs/PLAN.md](docs/PLAN.md)。
+
 - **M0 骨架**：Blood 工作区、应用入口、许可证。
-- **M1 任务栏接管**：C 层隐藏 / 恢复任务栏 + 守护进程；`--try` 模式安全试跑。
-- **M2 玻璃栏**：DirectComposition + Direct2D 的点击穿透窗口，每屏一对窗口；一个玻璃岛。
-- **M3 交互与视图**：Blood 写视图 / 状态 / 命中测试；中文字符串。
-- **M4 功能移植**：Start / 搜索、Alt+Tab、剪贴板与截图、快捷设置、通知区图标、小组件。
-- **M5 分发**：安装器、中文文档、发布。
+- **M1 任务栏接管**：隐藏 / 恢复任务栏 + 守护进程；`--try` / `--restore`。
+- **M2 合成与玻璃层**：DirectComposition + Direct2D 点击穿透窗口，每屏一对窗口；玻璃岛；`--render`。
+- **M3–M8 功能对等**：栏与岛、窗口预览与拖拽、pill / 主面板 / 剪贴板 / 截图、键盘与搜索、快捷设置与托盘、小组件与数据源。
+- **M9 分发**：设置、安装、更新、CI、中文文档与发布。
 
 ## 架构
 
 - `app/` — Blood 可执行入口。
-- 后续：`pkg/core`（纯逻辑，Blood）、`pkg/shell`（视图与状态，Blood）、`native/`（Win32 / COM 的 C 层，供 Blood FFI 调用）。
+- `pkg/core/` — 纯逻辑（Blood）。
+- `pkg/shell/` — 视图模型与状态（Blood）。
+- `native/` — Win32 / COM 的 C 层，供 Blood FFI 调用。
 
 ## 构建
 
