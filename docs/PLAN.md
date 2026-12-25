@@ -59,11 +59,13 @@ BloodBar/
 - 验收：`tools/e2e-restore.ps1` 29 项全绿（正常退出、强杀主进程、杀进程树、杀守护后 `--restore`、运行中 `--restore`、`--try` 不触碰）；真机验证工作区在被接管期间保持不变（`0,48,2560,1600`）。杀 Explorer 再拉起、删 `taskbar.txt` 的自动化用例与 M2 窗口一起补。
 - 后续补齐：自动隐藏、侧边停靠、多显示器条带。
 
-### M2 合成与玻璃渲染层
+### M2 合成与玻璃渲染层（主线完成 2026-12-25）
 
-- C：每屏一对窗口（showing 点击穿透、不进 Alt+Tab/Win+Tab/显示桌面；input 不可见、区域裁剪）、DirectComposition + D2D WARP + DirectWrite、device 丢失重建、glass 5 参数 property set（backdrop live/wallpaper/solid + tint + rim + shadow）、spring 动画表达式、1ms 立即放置、无动画模式、DWM 缩略图。C++ 构建路线在这一步定型（COM 助手用 C++ 还是纯 C）。
-- Blood：`--render <view> out.png [layers]`；一个玻璃岛。
-- 验收：真机显示一条玻璃栏；点击穿透；Alt+Tab 列表无血栏窗口；`--render bar out.png` 可重复出图；无动画模式值跳变。
+- C++ 路线定型：COM 重助手用 C++17（`app/native/src/compose.cpp`，`Cm<T>` 智能指针、`#include <initguid.h>` 须在 D2D 头前），其余平台层保持 C；`package.blood` 链接 D3D11/D2D1/DComp/DWrite/WIC/DWM/OLE 库。
+- 已实现：showing + input 一对窗口（showing 为 `WS_EX_TRANSPARENT|NOACTIVATE|TOOLWINDOW|NOREDIRECTIONBITMAP|TOPMOST`，input 为不可见 layered + 区域裁剪）；DirectComposition swap chain + D2D 渲染目标 + DirectWrite；device lost 自动重建（`scene_rebuild`）；玻璃模型 `pkg/core/glass.blood`（backdrop live/wallpaper/solid、blur、tint、rim、shadow、radius、inset）；`--render bar out.png [--layers ...]` 离屏合成（壁纸模糊底带 `TranscodedWallpaper` 回退与 PBGRA 转换，输出 5 层可单独导出）；无动画模式 `--no-anim`（spring 直接给 1）。
+- Blood：`pkg/shell/anim.blood` 弹簧显像（k=180 c=26 dt=16ms，由 Blood 帧驱动并通过 `IDCompositionEffectGroup::SetOpacity` 交给合成器提交）；`app/main.blood` 场景接线。
+- 验收：真机显示玻璃栏（`scene acrylic=1`、`scene started 2560x48 at 0,0`）；点击穿透窗口属性与隐藏任务栏下 probe `bar_visible=1` 通过；`--render bar` 两次 md5 一致（含壁纸，`b9d34110…`），`--layers rim` 只出 1 层；`tools/e2e-restore.ps1` 36 项全绿（新增渲染与场景断言）。
+- 留待后续：多显示器逐屏窗口（随 M3 多屏一起做）、DComp 表达式动画（当前由 Blood 60fps 驱动，行为等价，后续可替换）、DWM 缩略图（M4）、`CreateBitmapFromDxgiSurface` 离屏路径因 D2D target 不回读改用 D3D staging 读回（已在 render 路径解决）。
 
 ### M3 栏与岛
 

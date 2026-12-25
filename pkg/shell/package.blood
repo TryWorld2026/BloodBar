@@ -1,0 +1,4 @@
+Package {
+    name: "bloodbar.shell"
+    version: "0.1.0"
+}

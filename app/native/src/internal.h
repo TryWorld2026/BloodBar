@@ -15,6 +15,8 @@
 
 #define BB_MAX_PATH 1024
 #define BB_MSG_CLASS_NAME L"BloodBar.Message"
+#define BB_SHOW_CLASS_NAME L"BloodBar.Show"
+#define BB_INPUT_CLASS_NAME L"BloodBar.Input"
 
 typedef struct {
     WCHAR home[BB_MAX_PATH];
@@ -50,6 +52,19 @@ int bb_taskbar_restore_once(void);
 
 int bb_strip_read_print(void);
 int bb_strip_probe(int* found, int32_t out[4]);
+int bb_strip_current(RECT* out);
+
+/* compose.cpp */
+int32_t bb_scene_start(void);
+int32_t bb_scene_apply(int32_t backdrop, int32_t blur_px, uint32_t tint,
+                       uint32_t rim, int32_t rim_width_px, uint32_t shadow,
+                       int32_t shadow_blur_px, int32_t shadow_dy_px,
+                       int32_t radius_px, int32_t inset_px);
+int32_t bb_scene_label(const char* left_utf8, const char* right_utf8);
+int32_t bb_scene_reveal(double reveal);
+int32_t bb_scene_stop(void);
+int32_t bb_render_view(int32_t view, const char* path_utf8, int32_t layers);
+int32_t bb_gfx_cleanup(void);
 
 /* winmsg.c */
 int bb_winmsg_init(HINSTANCE hinst);

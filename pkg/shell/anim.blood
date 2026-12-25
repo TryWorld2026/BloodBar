@@ -1,0 +1,55 @@
+/// Frame animation for the bar (spring-driven reveal).
+namespace shell
+
+/// Spring state for the bar's reveal (0 = hidden, 1 = fully visible).
+@derive(Copy)
+pub struct Reveal {
+    pub x: f64
+    pub v: f64
+    pub target: f64
+    pub enabled: bool
+}
+
+/// Start a reveal. Disabled starts settled at 1 (used by --no-anim).
+pub fn Reveal.new(enabled: bool) -> Reveal {
+    if enabled {
+        Reveal { x: 0.0, v: 0.0, target: 1.0, enabled: true }
+    } else {
+        Reveal { x: 1.0, v: 0.0, target: 1.0, enabled: false }
+    }
+}
+
+/// Advance one 60 Hz frame of the critically-damped-ish spring (k=180 c=26).
+pub fn Reveal.tick(r: Reveal) -> Reveal {
+    if r.enabled == false {
+        return r
+    }
+    let dt: f64 = 0.016;
+    let k: f64 = 180.0;
+    let c: f64 = 26.0;
+    let x = r.x;
+    let v = r.v;
+    if (x - r.target) < 0.002 && (r.target - x) < 0.002 && v < 0.02 && v > -0.02 {
+        return Reveal { x: r.target, v: 0.0, target: r.target, enabled: r.enabled }
+    }
+    let v2 = v + (0.0 - k * (x - r.target) - c * v) * dt;
+    let mut_x = x + v2 * dt;
+    if mut_x > 1.0 {
+        mut_x = 1.0;
+    }
+    if mut_x < 0.0 {
+        mut_x = 0.0;
+    }
+    if (mut_x - r.target) < 0.002 && (r.target - mut_x) < 0.002 && v2 < 0.02 && v2 > -0.02 {
+        return Reveal { x: r.target, v: 0.0, target: r.target, enabled: r.enabled }
+    }
+    Reveal { x: mut_x, v: v2, target: r.target, enabled: r.enabled }
+}
+
+/// True once the spring has settled on its target.
+pub fn Reveal.done(r: Reveal) -> bool {
+    if r.enabled == false {
+        return true
+    }
+    (r.x - r.target) < 0.002 && (r.target - r.x) < 0.002 && r.v < 0.02 && r.v > -0.02
+}

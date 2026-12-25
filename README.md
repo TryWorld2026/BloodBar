@@ -10,16 +10,18 @@
 
 ## 状态
 
-M1 任务栏接管安全闭环已完成：接管时隐藏系统任务栏，守护进程在主进程退出后自动恢复，崩溃残留可 `--restore` 手动恢复。尚无可见界面（M2 起）。
+M2 主显示器玻璃栏已完成：接管任务栏后显示一条 DirectComposition + Direct2D 玻璃栏（壁纸模糊底、阴影、描边、弹簧显像），点击穿透，不进 Alt+Tab。任务栏接管与恢复安全闭环在 M1 完成。多显示器、栏内容与交互从 M3 起。
 
 | 命令 | 说明 |
 | --- | --- |
-| `bloodbar.exe` | 接管任务栏（隐藏 Shell_TrayWnd 并启动守护进程） |
+| `bloodbar.exe` | 接管任务栏并显示玻璃栏（隐藏 Shell_TrayWnd，启动守护进程） |
+| `bloodbar.exe --no-anim` | 同上，关闭显像动画 |
 | `bloodbar.exe --try` | 演练模式：初始化并记录日志，不触碰任务栏 |
 | `bloodbar.exe --stop` | 请求运行中的实例退出并恢复任务栏 |
 | `bloodbar.exe --restore` | 恢复被隐藏的任务栏（清理残留状态） |
 | `bloodbar.exe --strip` | 打印当前血栏条带矩形 |
-| `bloodbar.exe --probe` | 输出诊断信息（任务栏可见性、状态文件、条带、工作区） |
+| `bloodbar.exe --probe` | 输出诊断信息（任务栏可见性、状态文件、条带、工作区、场景窗口） |
+| `bloodbar.exe --render bar out.png [--layers all\|rim\|...]` | 离屏渲染玻璃栏 PNG，可单独导出图层（shadow/backdrop/tint/rim/text） |
 | `bloodbar.exe --version` | 输出版本 |
 
 安全行为：
@@ -35,7 +37,7 @@ M1 任务栏接管安全闭环已完成：接管时隐藏系统任务栏，守�
 
 - **M0 骨架**：Blood 工作区、应用入口、许可证。
 - **M1 任务栏接管（已完成）**：隐藏 / 恢复任务栏 + 守护进程；`--try` / `--restore` / `--stop` / `--strip` / `--probe`。
-- **M2 合成与玻璃层**：DirectComposition + Direct2D 点击穿透窗口，每屏一对窗口；玻璃岛；`--render`。
+- **M2 合成与玻璃层（已完成，主显示器）**：DirectComposition + Direct2D 点击穿透窗口；玻璃岛；`--render`。多屏随 M3。
 - **M3–M8 功能对等**：栏与岛、窗口预览与拖拽、pill / 主面板 / 剪贴板 / 截图、键盘与搜索、快捷设置与托盘、小组件与数据源。
 - **M9 分发**：设置、安装、更新、CI、中文文档与发布。
 

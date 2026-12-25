@@ -13,6 +13,8 @@ typedef struct {
 
 static HANDLE g_strip_map = NULL;
 static volatile int32_t* g_strip_view = NULL;
+static RECT g_strip_cur;
+static int g_strip_cur_ok = 0;
 
 static BOOL CALLBACK enum_trays(HWND h, LPARAM lp) {
     WCHAR cls[64];
@@ -188,8 +190,18 @@ void bb_strip_record(const RECT* strip) {
     strip_map_open();
     strip_map_write(strip);
     if (strip != NULL) {
+        g_strip_cur = *strip;
+        g_strip_cur_ok = 1;
         bb_log("INFO", "strip band=%ld,%ld,%ld,%ld", strip->left, strip->top, strip->right, strip->bottom);
+    } else {
+        g_strip_cur_ok = 0;
     }
+}
+
+int bb_strip_current(RECT* out) {
+    if (!g_strip_cur_ok) return 0;
+    if (out != NULL) *out = g_strip_cur;
+    return 1;
 }
 
 int bb_strip_probe(int* found, int32_t out[4]) {

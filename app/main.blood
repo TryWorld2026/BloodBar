@@ -14,6 +14,12 @@ extern service native {
     fn bb_guard_main(pid: u32) -> i32 = "bb_guard_main"
     fn bb_strip() -> i32 = "bb_strip"
     fn bb_probe() -> i32 = "bb_probe"
+    fn bb_scene_start() -> i32 = "bb_scene_start"
+    fn bb_scene_apply(backdrop: u32, blur: u32, tint: u32, rim: u32, rim_width: u32, shadow: u32, shadow_blur: u32, shadow_dy: u32, radius: u32, inset: u32) -> i32 = "bb_scene_apply"
+    fn bb_scene_label(left: std.ffi.CStr, right: std.ffi.CStr) -> i32 = "bb_scene_label"
+    fn bb_scene_reveal(alpha: f64) -> i32 = "bb_scene_reveal"
+    fn bb_scene_stop() -> i32 = "bb_scene_stop"
+    fn bb_render_view(view: i32, out: std.ffi.CStr, layers: i32) -> i32 = "bb_render_view"
 }
 
 pub fn version_line() -> str {
@@ -21,7 +27,7 @@ pub fn version_line() -> str {
 }
 
 pub fn usage_text() -> str {
-    "BloodBar $VERSION\n\n用法:\n  bloodbar              接管任务栏（隐藏原生任务栏并保留底部区域）\n  bloodbar --try        只检查环境，不隐藏任务栏\n  bloodbar --stop       让正在运行的实例退出并恢复任务栏\n  bloodbar --restore    崩溃后手动恢复任务栏\n  bloodbar --strip      打印当前保留的底部区域\n  bloodbar --probe      打印平台探测信息\n  bloodbar --version    显示版本\n  bloodbar --help       显示本帮助\n"
+    "BloodBar $VERSION\n\n用法:\n  bloodbar              接管任务栏（隐藏原生任务栏并保留底部区域）\n  bloodbar --no-anim    接管任务栏并关闭淡入动画\n  bloodbar --try        只检查环境，不隐藏任务栏\n  bloodbar --stop       让正在运行的实例退出并恢复任务栏\n  bloodbar --restore    崩溃后手动恢复任务栏\n  bloodbar --strip      打印当前保留的底部区域\n  bloodbar --probe      打印平台探测信息\n  bloodbar --render <view> <out.png> [--layers all|shadow|backdrop|tint|rim|text]\n                        离屏渲染玻璃栏为 PNG\n  bloodbar --version    显示版本\n  bloodbar --help       显示本帮助\n"
 }
 
 fn say(s: str) -> u8 needs { std.sys.Stdio } {
@@ -38,7 +44,7 @@ fn print_err(what: str, code: i32) -> u8 needs { std.sys.Stdio } {
     1
 }
 
-fn run_normal() -> u8 needs { native, std.sys.Stdio } {
+fn run_normal(no_anim: bool) -> u8 needs { native, std.sys.Stdio, std.mem.Arena } {
     let r = native.bb_init(0);
     if r == -2 {
         return print_err("BloodBar 已在运行", r)
@@ -51,16 +57,47 @@ fn run_normal() -> u8 needs { native, std.sys.Stdio } {
         let _ = native.bb_shutdown();
         return print_err("接管任务栏失败", t)
     }
+    let right = "BloodBar $VERSION";
+    let cr = std.ffi.CStr.from_str(right) catch { std.Malformed { .. } => c"" };
+    let _ = native.bb_scene_label(c"血栏", cr);
+    let g = core.Glass.live();
+    let _ = native.bb_scene_apply(g.backdrop, g.blur, g.tint, g.rim, g.rim_width, g.shadow, g.shadow_blur, g.shadow_dy, g.radius, g.inset);
+    let sc = native.bb_scene_start();
+    if sc < 0 {
+        let _ = native.bb_scene_stop();
+        let _ = native.bb_shutdown();
+        return print_err("创建玻璃栏失败", sc)
+    }
+    let anim = true;
+    if no_anim {
+        anim = false;
+    }
+    let rv = shell.Reveal.new(anim);
+    let last = rv.x;
+    let _ = native.bb_scene_reveal(rv.x);
     let running = true;
     while running {
-        let ev = native.bb_pump(4294967295);
+        let wait: u32 = 4294967295;
+        if shell.Reveal.done(rv) == false {
+            wait = 16;
+        }
+        let ev = native.bb_pump(wait);
         if ev == 2 || ev == 3 {
             running = false;
         } else if ev < 0 {
+            let _ = native.bb_scene_stop();
             let _ = native.bb_shutdown();
             return print_err("消息循环失败", ev)
         }
+        if running {
+            rv = shell.Reveal.tick(rv);
+            if rv.x != last {
+                let _ = native.bb_scene_reveal(rv.x);
+                last = rv.x;
+            }
+        }
     }
+    let _ = native.bb_scene_stop();
     let s = native.bb_shutdown();
     if s != 0 {
         return print_err("退出时恢复任务栏失败", s)
@@ -135,11 +172,64 @@ fn run_strip() -> u8 needs { native, std.sys.Stdio } {
     print_err("读取保留区域失败", r)
 }
 
+fn layer_mask(spec: str) -> i32 {
+    if spec == "all" {
+        31
+    } else if spec == "shadow" {
+        1
+    } else if spec == "backdrop" {
+        2
+    } else if spec == "tint" {
+        4
+    } else if spec == "rim" {
+        8
+    } else if spec == "text" {
+        16
+    } else {
+        -1
+    }
+}
+
+fn run_render(opts: core.Options) -> u8 needs { native, std.sys.Stdio, std.mem.Arena } {
+    if opts.render_out == "" {
+        let _ = say("用法：bloodbar --render <view> <out.png> [--layers all|shadow|backdrop|tint|rim|text]\n");
+        return 2
+    }
+    if opts.render_view != "bar" {
+        let _ = say("错误：未知视图 ${opts.render_view}（支持 bar）\n");
+        return 2
+    }
+    let mask = layer_mask(opts.render_layers);
+    if mask < 0 {
+        let _ = say("错误：未知图层 ${opts.render_layers}（支持 all/shadow/backdrop/tint/rim/text）\n");
+        return 2
+    }
+    let r = native.bb_init(4);
+    if r != 0 {
+        return print_err("初始化渲染环境失败", r)
+    }
+    let right = "BloodBar $VERSION";
+    let cr = std.ffi.CStr.from_str(right) catch { std.Malformed { .. } => c"" };
+    let _ = native.bb_scene_label(c"血栏", cr);
+    let g = core.Glass.wallpaper();
+    let _ = native.bb_scene_apply(g.backdrop, g.blur, g.tint, g.rim, g.rim_width, g.shadow, g.shadow_blur, g.shadow_dy, g.radius, g.inset);
+    let out = std.ffi.CStr.from_str(opts.render_out) catch { std.Malformed { .. } => c"" };
+    let v = native.bb_render_view(1, out, mask);
+    let s = native.bb_shutdown();
+    if v != 0 {
+        return print_err("渲染失败", v)
+    }
+    if s != 0 {
+        return print_err("清理失败", s)
+    }
+    0
+}
+
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    provide { native } {
+    provide { native, std.mem.Arena } {
         let opts = core.parse_args(std.os.args());
         match opts.mode {
-            .Run => run_normal(),
+            .Run => run_normal(opts.no_anim),
             .Try => run_try(),
             .Restore => run_restore(),
             .Stop => run_stop(),
@@ -151,6 +241,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
                 let r = native.bb_probe();
                 if r == 0 { 0 } else { 1 }
             },
+            .Render => run_render(opts),
             .Unknown => {
                 let _ = say(usage_text());
                 2

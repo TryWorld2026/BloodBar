@@ -4,6 +4,7 @@ Package {
     entry: "bloodbar.main"
     deps: [
         Dep { name: "bloodbar.core", source: .Path { path: "../pkg/core" } }
+        Dep { name: "bloodbar.shell", source: .Path { path: "../pkg/shell" } }
     ]
     ffi: Ffi {
         symbols: ["bb_*"]
@@ -14,9 +15,10 @@ Package {
                 "native/src/taskbar.c"
                 "native/src/guard.c"
                 "native/src/native.c"
+                "native/src/compose.cpp"
             ]
             include_dirs: ["native/include", "native/src"]
-            libs: ["user32.lib", "shell32.lib"]
+            libs: ["user32.lib", "gdi32.lib", "shell32.lib", "d3d11.lib", "dxgi.lib", "d2d1.lib", "dcomp.lib", "dwrite.lib", "windowscodecs.lib", "dwmapi.lib", "ole32.lib"]
         }
     }
 }

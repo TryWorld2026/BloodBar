@@ -1,0 +1,27 @@
+/// Glass look parameters shared by the live bar and the offscreen renderer.
+namespace core
+
+/// One glass property set. Colors are 0xAARRGGBB; sizes are pixels.
+@derive(Copy)
+pub struct Glass {
+    pub backdrop: u32
+    pub blur: u32
+    pub tint: u32
+    pub rim: u32
+    pub rim_width: u32
+    pub shadow: u32
+    pub shadow_blur: u32
+    pub shadow_dy: u32
+    pub radius: u32
+    pub inset: u32
+}
+
+/// Live bar: DWM acrylic blur behind transparent pixels.
+pub fn Glass.live() -> Glass {
+    Glass { backdrop: 2, blur: 20, tint: 3357022240, rim: 1509949439, rim_width: 1, shadow: 1711276032, shadow_blur: 16, shadow_dy: 2, radius: 14, inset: 8 }
+}
+
+/// Offscreen/wallpaper: decode and blur the desktop wallpaper instead of live blur.
+pub fn Glass.wallpaper() -> Glass {
+    Glass { backdrop: 1, blur: 20, tint: 3357022240, rim: 1509949439, rim_width: 1, shadow: 1711276032, shadow_blur: 16, shadow_dy: 2, radius: 14, inset: 8 }
+}

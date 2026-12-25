@@ -93,11 +93,32 @@ try {
     $p = Probe
     Check 'baseline taskbar visible' ($p['taskbar_visible'] -eq '1' -and $p['state_file'] -eq '0') ("visible=" + $p['taskbar_visible'])
 
+    Write-Output 'Scenario 0: offscreen render (M2)'
+    $renderDir = Join-Path $homeDir 'render'
+    New-Item -ItemType Directory -Path $renderDir | Out-Null
+    $ra = Join-Path $renderDir 'a.png'
+    $rb = Join-Path $renderDir 'b.png'
+    $rr = Join-Path $renderDir 'rim.png'
+    $renderA = & $exe --render bar $ra 2>&1
+    Check '--render bar exit 0' ($LASTEXITCODE -eq 0 -and (Test-Path $ra)) ("code=" + $LASTEXITCODE)
+    $renderB = & $exe --render bar $rb 2>&1
+    Check '--render deterministic' ((Test-Path $rb) -and ((Get-FileHash $ra).Hash -eq (Get-FileHash $rb).Hash))
+    Check '--render reports composite layers' (($renderA -join "`n") -match 'layers=5') ("out=" + ($renderA -join ' | '))
+    $renderRim = & $exe --render bar $rr --layers rim 2>&1
+    $rimLayers = Join-Path $renderDir 'rim.layers'
+    $rimFiles = @(Get-ChildItem -Path $rimLayers -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    Check '--layers rim exports only rim' (($renderRim -join "`n") -match 'layers=1' -and $rimFiles.Count -eq 1 -and $rimFiles[0] -eq 'rim.png') ("layers=" + $rimFiles.Count + " names=" + ($rimFiles -join ','))
+
     Write-Output 'Scenario 1: graceful --stop'
     $proc = Start-Bar 'graceful'
     Check 'instance running' (Wait-Running $proc)
     $p = Probe
     Check 'strip mapped while running' ($p['strip'] -ne 'none' -and $p['strip'] -ne $null) ("strip=" + $p['strip'])
+    Check 'bar window visible' ($p['bar_window'] -eq '1' -and $p['bar_visible'] -eq '1') ("bar=" + $p['bar_window'] + " visible=" + $p['bar_visible'])
+    Check 'input window created' ($p['input_window'] -eq '1') ("input=" + $p['input_window'])
+    $sceneLog = @(Get-ChildItem -Path $homeDir -Filter 'bloodbar.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -ErrorAction SilentlyContinue })
+    $sceneLogText = ($sceneLog -join "`n")
+    Check 'scene started logged' ($sceneLogText -match 'scene started \d+x\d+ at')
     $stripParts = ($p['strip'] -split ' ')
     Check 'workarea kept for strip' ($p['workarea'] -ne $null) ("workarea=" + $p['workarea'])
     $stopOut = & $exe --stop 2>&1

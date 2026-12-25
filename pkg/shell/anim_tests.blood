@@ -1,0 +1,32 @@
+namespace shell
+
+test "disabled reveal starts settled" {
+    let r = Reveal.new(false);
+    assert r.x == 1.0
+    assert Reveal.done(r)
+}
+
+test "enabled reveal animates to 1 and settles" {
+    let r = Reveal.new(true);
+    assert r.x == 0.0
+    assert Reveal.done(r) == false
+    let i: u64 = 0;
+    while i < 200 && Reveal.done(r) == false {
+        r = Reveal.tick(r);
+        i += 1;
+    }
+    assert Reveal.done(r)
+    assert r.x == 1.0
+    assert i < 120
+}
+
+test "reveal stays within bounds" {
+    let r = Reveal.new(true);
+    let i: u64 = 0;
+    while i < 200 {
+        r = Reveal.tick(r);
+        assert r.x >= 0.0
+        assert r.x <= 1.0
+        i += 1;
+    }
+}

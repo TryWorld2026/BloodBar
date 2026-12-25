@@ -18,8 +18,17 @@ extern "C" {
 #define BB_ABI_VERSION 1u
 
 /* bb_init flags */
-#define BB_INIT_TRY 1u   /* never touch the taskbar */
-#define BB_INIT_GUARD 2u /* guard mode: paths + logging + crash handler only */
+#define BB_INIT_TRY 1u    /* never touch the taskbar */
+#define BB_INIT_GUARD 2u  /* guard mode: paths + logging + crash handler only */
+#define BB_INIT_RENDER 4u /* offscreen render mode: no mutex, no window, no instance */
+
+/* Glass backdrop sources (bb_scene_apply) */
+#define BB_BACKDROP_SOLID 0
+#define BB_BACKDROP_WALLPAPER 1
+#define BB_BACKDROP_LIVE 2
+
+/* Frame views (bb_render_view) */
+#define BB_VIEW_BAR 1
 
 /* Return codes */
 #define BB_OK 0
@@ -56,8 +65,9 @@ int32_t bb_console_utf8(void);
 int32_t bb_init(uint32_t flags);
 
 /*
- * Normal mode only: write taskbar.txt, hide the taskbar, reserve the strip as
- * an AppBar, spawn the guard process and start the takeover. No-op in --try.
+ * Normal mode only: write taskbar.txt, hide the taskbar, map the strip band
+ * the old taskbar occupied (the hidden tray keeps its AppBar reservation),
+ * spawn the guard process and start the takeover. No-op in --try.
  */
 int32_t bb_takeover(void);
 
@@ -88,6 +98,45 @@ int32_t bb_strip(void);
 
 /* Print platform diagnostics as key=value lines (for bug reports / e2e). */
 int32_t bb_probe(void);
+
+/*
+ * Scene: the composed glass bar on the mapped strip.
+ * bb_scene_start creates the showing/input window pair and the
+ * DirectComposition + Direct2D (WARP) + DirectWrite pipeline. Returns BB_OK,
+ * BB_NOTHING when no strip is mapped, or a negative error. Initial bar opacity
+ * is 0 until bb_scene_reveal drives it (fade-in by the caller's spring).
+ */
+int32_t bb_scene_start(void);
+
+/*
+ * Push the glass property set. May be called before bb_scene_start (render
+ * mode) or while the scene is running (repaints immediately). Colors are
+ * 0xAARRGGBB. backdrop must be BB_BACKDROP_*; sizes are pixels.
+ */
+int32_t bb_scene_apply(int32_t backdrop, int32_t blur_px, uint32_t tint,
+                       uint32_t rim, int32_t rim_width_px, uint32_t shadow,
+                       int32_t shadow_blur_px, int32_t shadow_dy_px,
+                       int32_t radius_px, int32_t inset_px);
+
+/* Bar label texts, UTF-8 (defaults: "血栏" / "BloodBar"). */
+int32_t bb_scene_label(const char* left_utf8, const char* right_utf8);
+
+/* Root opacity of the bar, 0.0..1.0, applied without redrawing geometry. */
+int32_t bb_scene_reveal(double reveal);
+
+/* Destroy the scene windows and graphics. Safe to call when not started. */
+int32_t bb_scene_stop(void);
+
+/*
+ * Offscreen render of a view to a PNG. view is BB_VIEW_BAR. layers is a bit
+ * mask (1 shadow, 2 backdrop, 4 tint, 8 rim, 16 text, 31 all); selected layers
+ * are saved separately under <out without .png>.layers/. The main PNG is
+ * always the full composite. Prints key=value diagnostics on success.
+ */
+int32_t bb_render_view(int32_t view, const char* path_utf8, int32_t layers);
+
+/* Release every graphics/compose resource (used by bb_shutdown). */
+int32_t bb_gfx_cleanup(void);
 
 #ifdef __cplusplus
 }

@@ -29,8 +29,29 @@ test "parses wait-pid" {
     assert parse_args(["--guard", "--wait-pid", "99999999999999999999999999"]).wait_pid == 0
 }
 
+test "parses no-anim" {
+    let o = parse_args(["--no-anim"]);
+    assert o.mode is .Run
+    assert o.no_anim
+    assert parse_args(["--try"]).no_anim == false
+}
+
+test "parses render and layers" {
+    let o = parse_args(["--render", "bar", "out.png", "--layers", "rim"]);
+    assert o.mode is .Render
+    assert o.render_view == "bar"
+    assert o.render_out == "out.png"
+    assert o.render_layers == "rim"
+    let d = parse_args(["--render"]);
+    assert d.mode is .Render
+    assert d.render_view == "bar"
+    assert d.render_out == ""
+    assert d.render_layers == "all"
+}
+
 test "unknown argument" {
     assert parse_args(["--bogus"]).mode is .Unknown
     assert parse_args(["hello"]).mode is .Unknown
     assert parse_args(["--bogus", "--try"]).mode is .Try
+    assert parse_args(["--render", "bar", "out.png", "--bogus"]).mode is .Unknown
 }

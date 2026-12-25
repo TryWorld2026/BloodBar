@@ -8,6 +8,7 @@ static struct {
     int initialized;
     uint32_t flags;
     int guard_only;
+    int render_only;
 } g;
 
 int32_t bb_abi_version(void) {
@@ -32,6 +33,12 @@ int32_t bb_init(uint32_t flags) {
         return BB_OK;
     }
     bb_console_set_utf8();
+    if ((flags & BB_INIT_RENDER) != 0) {
+        g.initialized = 1;
+        g.flags = flags;
+        g.render_only = 1;
+        return BB_OK;
+    }
     int mr = bb_mutex_acquire();
     if (mr != BB_OK) {
         bb_log("WARN", "another instance is running");
@@ -85,14 +92,23 @@ int32_t bb_takeover(void) {
 }
 
 int32_t bb_pump(uint32_t timeout_ms) {
-    if (!g.initialized || g.guard_only) return BB_ERR_STATE;
+    if (!g.initialized || g.guard_only || g.render_only) return BB_ERR_STATE;
     return bb_winmsg_pump(timeout_ms);
 }
 
 int32_t bb_shutdown(void) {
     if (!g.initialized) return BB_OK;
     int rc = BB_OK;
+    if (g.render_only) {
+        bb_gfx_cleanup();
+        bb_log("INFO", "render shutdown");
+        g.initialized = 0;
+        g.render_only = 0;
+        g.flags = 0;
+        return BB_OK;
+    }
     if (!g.guard_only) {
+        bb_scene_stop();
         if (g_takeover_active) {
             int r = bb_taskbar_restore_once();
             if (r < 0) {
@@ -174,6 +190,12 @@ int32_t bb_probe(void) {
     }
     printf("state_file=%d\n", state);
     printf("instance_window=%d\n", inst);
+    HWND bar = FindWindowW(BB_SHOW_CLASS_NAME, NULL);
+    HWND input = FindWindowW(BB_INPUT_CLASS_NAME, NULL);
+    printf("bar_window=%d\n", bar != NULL ? 1 : 0);
+    printf("bar_visible=%d\n", (bar != NULL && IsWindowVisible(bar)) ? 1 : 0);
+    printf("input_window=%d\n", input != NULL ? 1 : 0);
+    printf("input_visible=%d\n", (input != NULL && IsWindowVisible(input)) ? 1 : 0);
     RECT wa;
     if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0)) {
         printf("workarea=%ld,%ld,%ld,%ld\n", wa.left, wa.top, wa.right, wa.bottom);
