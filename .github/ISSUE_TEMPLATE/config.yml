@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security / 安全问题
+    url: https://github.com/TryWorld2026/BloodBar/security/advisories/new
+    about: 私密报告安全漏洞，不要开公开 issue。
+  - name: 重写计划 / Plan
+    url: https://github.com/TryWorld2026/BloodBar/blob/main/docs/PLAN.md
+    about: 查看 M1–M9 里程碑与验收标准。

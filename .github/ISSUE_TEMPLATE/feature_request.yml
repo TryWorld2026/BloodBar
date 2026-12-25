@@ -1,0 +1,39 @@
+name: Feature request / 功能建议
+description: 提议新功能或与 Smooth 的行为差异
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的行为
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案 / 参考
+      description: 例如 Smooth 的实现、其他工具
+  - type: dropdown
+    id: milestone
+    attributes:
+      label: 相关里程碑
+      options:
+        - M1 任务栏接管
+        - M2 合成与玻璃
+        - M3 栏与岛
+        - M4 窗口预览与拖拽
+        - M5 pill / 主面板 / 剪贴板 / 截图
+        - M6 键盘 / 切换器 / 搜索
+        - M7 快捷设置 / 托盘
+        - M8 小组件 / 数据源
+        - M9 设置 / 安装 / 更新
+        - 不确定
+    validations:
+      required: true

@@ -1,5 +1,9 @@
 # BloodBar · 血栏
 
+[![CI](https://github.com/TryWorld2026/BloodBar/actions/workflows/ci.yml/badge.svg)](https://github.com/TryWorld2026/BloodBar/actions/workflows/ci.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![Language: Blood](https://img.shields.io/badge/language-Blood-8a2be2.svg)](https://github.com/anomalyco/blood)
+
 用 [Blood](https://github.com/anomalyco/blood) 重写的 Windows 11 任务栏 / Shell 替代，中文优先。
 
 基于 [fursonek/smooth](https://github.com/fursonek/smooth) 的产品形态与设计，按 GPL-3.0 继续开源。
@@ -34,6 +38,14 @@ blood check
 blood test
 blood build main -o bloodbar.exe
 ```
+
+## 参与
+
+- 计划与验收：[docs/PLAN.md](docs/PLAN.md)
+- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 行为准则：[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- 安全报告：[SECURITY.md](SECURITY.md)
+- 更新日志：[CHANGELOG.md](CHANGELOG.md)
 
 ## 许可证
 
