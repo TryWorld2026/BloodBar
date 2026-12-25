@@ -1,0 +1,15 @@
+namespace bloodbar
+
+pub const VERSION: str = "0.1.0"
+
+pub fn version_line() -> str {
+    "BloodBar $VERSION\n"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(version_line())?
+}
+
+test "prints name and version" {
+    assert version_line() == "BloodBar 0.1.0\n"
+}

@@ -1,0 +1,5 @@
+Package {
+    name: "bloodbar"
+    version: "0.1.0"
+    entry: "bloodbar.main"
+}
